@@ -36,6 +36,11 @@ type stubRequest struct {
 	Path   string
 	Body   string
 	Token  string
+	// AccessID and AccessSecret are the Cloudflare Access headers of the request.
+	AccessID     string
+	AccessSecret string
+	// Headers are all headers of the request.
+	Headers http.Header
 }
 
 func newStubGrafana(t *testing.T) *stubGrafana {
@@ -49,7 +54,10 @@ func newStubGrafana(t *testing.T) *stubGrafana {
 func (s *stubGrafana) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
-	s.requests = append(s.requests, stubRequest{r.Method, r.URL.Path, string(body), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")})
+	s.requests = append(s.requests, stubRequest{
+		Method: r.Method, Path: r.URL.Path, Body: string(body), Token: strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "),
+		AccessID: r.Header.Get("CF-Access-Client-Id"), AccessSecret: r.Header.Get("CF-Access-Client-Secret"), Headers: r.Header.Clone(),
+	})
 	hold, override := s.hold, s.override
 	s.mu.Unlock()
 
@@ -199,7 +207,10 @@ const allowAllPolicy = `
 datasourceUIDs: [prom-prod, loki-prod]
 `
 
-func newFixture(t *testing.T, policyText string, update protocol.PolicyUpdate) *fixture {
+// fixtureOption changes the executor's config before the fixture builds it.
+type fixtureOption func(f *fixture, config *Config)
+
+func newFixture(t *testing.T, policyText string, update protocol.PolicyUpdate, options ...fixtureOption) *fixture {
 	t.Helper()
 	stub := newStubGrafana(t)
 	path := t.TempDir() + "/policy.yaml"
@@ -213,12 +224,16 @@ func newFixture(t *testing.T, policyText string, update protocol.PolicyUpdate) *
 	engine := policy.NewEngine(file)
 	engine.Apply(update)
 	f := &fixture{stub: stub, token: func() (string, error) { return "glsa_test", nil }}
-	executor, err := New(Config{
+	config := Config{
 		GrafanaURL: stub.URL,
 		PublicURL:  "https://grafana.example.ee",
 		Token:      func() (string, error) { return f.token() },
 		Policy:     engine,
-	})
+	}
+	for _, option := range options {
+		option(f, &config)
+	}
+	executor, err := New(config)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}

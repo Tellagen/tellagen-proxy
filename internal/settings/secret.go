@@ -42,6 +42,21 @@ type Secret struct {
 	lastErr error
 }
 
+// String implements fmt.Stringer. It names the variable and never the value, so
+// a secret that reaches a log line or a debug print stays hidden.
+func (s *Secret) String() string {
+	if s == nil {
+		return ""
+	}
+	return s.Source()
+}
+
+// GoString implements fmt.GoStringer, for %#v.
+func (s *Secret) GoString() string { return s.String() }
+
+// configured reports whether the variable or its _FILE twin is set.
+func (s *Secret) configured() bool { return s != nil && (s.inline != "" || s.path != "") }
+
 // Name is the setting without the _FILE suffix, such as TELLAGEN_PROXY_TOKEN.
 func (s *Secret) Name() string { return s.name }
 

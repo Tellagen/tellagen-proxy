@@ -40,6 +40,7 @@ const modes = {
   "existing-secret": [`-f`, `${chart}/ci/existing-secret.yaml`],
   "secret-files-vault": [`-f`, `${chart}/ci/secret-files-vault.yaml`],
   "corporate-network": [`-f`, `${chart}/ci/corporate-network.yaml`],
+  "cloudflare-access": [`-f`, `${chart}/ci/cloudflare-access.yaml`],
 };
 
 const find = (documents, kind, name) => documents.find((doc) => doc.kind === kind && (name === undefined || doc.metadata.name === name));
@@ -111,7 +112,54 @@ test("a token can come from a file and the other from the Secret", () => {
   assert.deepEqual(Object.keys(find(documents, "Secret").stringData), ["tellagen-proxy-token"]);
 });
 
+test("a Cloudflare Access service token goes in the Secret and reaches the proxy as two files", () => {
+  const documents = render(modes["cloudflare-access"]);
+  const secret = find(documents, "Secret");
+  assert.deepEqual(Object.keys(secret.stringData).sort(), ["cf-access-client-id", "cf-access-client-secret", "grafana-service-account-token", "tellagen-proxy-token"]);
+  for (const workload of [container(documents), find(documents, "Pod").spec.containers[0]]) {
+    const env = envOf(workload);
+    assert.equal(env.GRAFANA_CF_ACCESS_CLIENT_ID_FILE, "/etc/tellagen-proxy/secrets/cf-access-client-id");
+    assert.equal(env.GRAFANA_CF_ACCESS_CLIENT_SECRET_FILE, "/etc/tellagen-proxy/secrets/cf-access-client-secret");
+    assert.equal(env.GRAFANA_CF_ACCESS_CLIENT_ID, undefined, "a value never goes in the environment");
+    assert.equal(env.GRAFANA_CF_ACCESS_CLIENT_SECRET, undefined, "a value never goes in the environment");
+  }
+});
+
+test("without a service token the chart sets no Cloudflare Access setting", () => {
+  for (const name of ["token", "existing-secret", "secret-files-vault", "corporate-network"]) {
+    const names = Object.keys(envOf(container(render(modes[name]))));
+    assert.deepEqual(names.filter((entry) => entry.includes("CF_ACCESS")), [], name);
+  }
+});
+
+test("a Cloudflare Access service token works with your own Secret and with files", () => {
+  const own = render([...modes["existing-secret"], "--set", "grafana.cfAccess.enabled=true", "--set", "secretKeys.cfAccessClientId=cf-id"]);
+  assert.equal(find(own, "Secret"), undefined);
+  const env = envOf(container(own));
+  assert.equal(env.GRAFANA_CF_ACCESS_CLIENT_ID_FILE, "/etc/tellagen-proxy/secrets/cf-id");
+  assert.equal(env.GRAFANA_CF_ACCESS_CLIENT_SECRET_FILE, "/etc/tellagen-proxy/secrets/cf-access-client-secret");
+
+  const files = render([...modes["secret-files-vault"], "--set", "secretFiles.cfAccessClientId=/vault/secrets/cf-id", "--set", "secretFiles.cfAccessClientSecret=/vault/secrets/cf-secret"]);
+  const fileEnv = envOf(container(files));
+  assert.equal(fileEnv.GRAFANA_CF_ACCESS_CLIENT_ID_FILE, "/vault/secrets/cf-id");
+  assert.equal(fileEnv.GRAFANA_CF_ACCESS_CLIENT_SECRET_FILE, "/vault/secrets/cf-secret");
+  assert.equal(container(files).volumeMounts, undefined, "files from a sidecar need no Secret volume");
+});
+
+test("the Secret volume is mounted when only the service token comes from the Secret", () => {
+  const documents = render([...base, "--set", "secretFiles.tellagenToken=/vault/secrets/t", "--set", "secretFiles.grafanaToken=/vault/secrets/g", "--set-string", "grafana.cfAccess.clientId=id", "--set-string", "grafana.cfAccess.clientSecret=secret"]);
+  assert.deepEqual(Object.keys(find(documents, "Secret").stringData).sort(), ["cf-access-client-id", "cf-access-client-secret"]);
+  assert.deepEqual(container(documents).volumeMounts, [{ name: "secrets", mountPath: "/etc/tellagen-proxy/secrets", readOnly: true }]);
+});
+
 const failures = [
+  ["only a Cloudflare Access client ID", [...base, "--set", "tellagen.token=t", "--set", "grafana.token=g", "--set", "grafana.cfAccess.clientId=x"], /needs both a client ID and a client secret/],
+  ["only a Cloudflare Access client secret", [...base, "--set", "tellagen.token=t", "--set", "grafana.token=g", "--set", "grafana.cfAccess.clientSecret=x"], /needs both a client ID and a client secret/],
+  ["only a Cloudflare Access file", [...base, "--set", "existingSecret=s", "--set", "secretFiles.cfAccessClientId=/f"], /needs both a client ID and a client secret/],
+  ["Cloudflare Access enabled with nothing behind it", [...base, "--set", "tellagen.token=t", "--set", "grafana.token=g", "--set", "grafana.cfAccess.enabled=true"], /nothing provides the Cloudflare Access client ID/],
+  ["a Cloudflare Access value and an existing Secret", [...base, "--set", "existingSecret=s", "--set", "grafana.cfAccess.clientId=x", "--set", "grafana.cfAccess.clientSecret=y"], /grafana\.cfAccess\.clientId and existingSecret are both set/],
+  ["a Cloudflare Access value and a file", [...base, "--set", "existingSecret=s", "--set", "grafana.cfAccess.clientSecret=y", "--set", "secretFiles.cfAccessClientSecret=/f", "--set", "secretFiles.cfAccessClientId=/g"], /grafana\.cfAccess\.clientSecret and secretFiles\.cfAccessClientSecret are both set/],
+  ["a relative Cloudflare Access file path", [...base, "--set", "existingSecret=s", "--set", "secretFiles.cfAccessClientSecret=relative"], /does not match pattern/],
   ["no Grafana address", ["--set", "existingSecret=s"], /grafana\.url is required/],
   ["no Tellagen token", [...base, "--set", "grafana.token=g"], /Tellagen proxy token is missing/],
   ["no Grafana token", [...base, "--set", "tellagen.token=t"], /Grafana service account token is missing/],
@@ -139,7 +187,7 @@ test("no secret reaches the environment or a command line", () => {
   for (const [name, documents] of allRenders()) {
     const text = JSON.stringify(documents.filter((doc) => doc.kind !== "Secret"));
     assert.doesNotMatch(text, /secretKeyRef|valueFrom/, name);
-    assert.doesNotMatch(text, /tlg_proxy_test|glsa_test/, name);
+    assert.doesNotMatch(text, /tlg_proxy_test|glsa_test|cf_access_test/, name);
     for (const pod of podSpecs(documents)) {
       for (const entry of pod.containers[0].env) assert.match(entry.name, /^[A-Z][A-Z0-9_]+$/);
     }

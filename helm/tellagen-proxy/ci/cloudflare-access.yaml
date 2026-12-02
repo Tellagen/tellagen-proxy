@@ -1,0 +1,10 @@
+# Grafana is reachable only through Cloudflare Access: the service token goes in
+# the chart's Secret, next to the two tokens.
+grafana:
+  url: https://grafana.example.com
+  token: glsa_test_grafana_token
+  cfAccess:
+    clientId: cf_access_test_id.access
+    clientSecret: cf_access_test_secret
+tellagen:
+  token: tlg_proxy_test.token

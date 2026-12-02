@@ -108,6 +108,13 @@ func (r *runner) config() {
 	s := r.Settings
 	tokenOK := r.secret("Tellagen token", s.Token)
 	r.secret("Grafana token", s.GrafanaToken)
+	if s.AccessConfigured() {
+		idOK := r.secret("Cloudflare Access client ID", s.CFAccessClientID)
+		secretOK := r.secret("Cloudflare Access client secret", s.CFAccessClientSecret)
+		if idOK && secretOK {
+			r.report.add("config", OK, "", fmt.Sprintf("Cloudflare Access service token from %s and %s", s.CFAccessClientID.Source(), s.CFAccessClientSecret.Source()))
+		}
+	}
 	if tokenOK {
 		value, _ := s.Token.Value()
 		if id, _, ok := protocol.ParseToken(value); ok {

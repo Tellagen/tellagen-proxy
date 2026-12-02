@@ -74,6 +74,9 @@ func build(s *settings.Settings, logger *slog.Logger, audit io.Writer) (*agent.A
 	if err != nil {
 		return nil, err
 	}
+	// Both Grafana clients, the executor and the reader of the hello, send the
+	// Cloudflare Access service token through this one transport.
+	grafanaClient := s.WithGrafanaAccess(grafanaTransport)
 	file, err := policy.Load(s.PolicyFile, s.AllowedDatasourceUIDs)
 	if err != nil {
 		return nil, err
@@ -84,14 +87,15 @@ func build(s *settings.Settings, logger *slog.Logger, audit io.Writer) (*agent.A
 		PublicURL:  s.GrafanaPublicURL,
 		OrgID:      s.GrafanaOrgID,
 		Token:      s.GrafanaToken.Value,
-		Transport:  grafanaTransport,
+		Transport:  grafanaClient,
+		Secrets:    s.AccessValues,
 		Policy:     engine,
 	})
 	if err != nil {
 		return nil, err
 	}
 	client := hub.New(hub.Config{BaseURL: s.TellagenURL, Transport: tellagenTransport, Token: s.Token, Version: version})
-	reader := grafana.New(grafana.Config{BaseURL: s.GrafanaURL, Transport: grafanaTransport, Token: s.GrafanaToken.Value, OrgID: s.GrafanaOrgID})
+	reader := grafana.New(grafana.Config{BaseURL: s.GrafanaURL, Transport: grafanaClient, Token: s.GrafanaToken.Value, OrgID: s.GrafanaOrgID})
 
 	return agent.New(agent.Config{
 		Version:       version,
