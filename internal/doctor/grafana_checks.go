@@ -21,7 +21,7 @@ func (r *runner) grafana(ctx context.Context) {
 	}
 	defer transport.CloseIdleConnections()
 	transport.DialContext = r.Net.DialContext
-	client := grafana.New(grafana.Config{BaseURL: s.GrafanaURL, Transport: transport, Token: s.GrafanaToken.Value, OrgID: s.GrafanaOrgID})
+	client := grafana.New(grafana.Config{BaseURL: s.GrafanaURL, Transport: s.WithGrafanaAccess(transport), Token: s.GrafanaToken.Value, OrgID: s.GrafanaOrgID})
 
 	health, err := client.Health(ctx)
 	if err != nil {

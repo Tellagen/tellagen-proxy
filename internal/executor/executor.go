@@ -4,6 +4,7 @@
 package executor
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,9 +38,14 @@ type Config struct {
 	OrgID int64
 	// Token returns the Grafana token. It is called for each Grafana call.
 	Token func() (string, error)
-	// Transport carries the Grafana traffic, with any company CA or proxy already
-	// set on it. Nil means a direct connection with the system roots.
-	Transport *http.Transport
+	// Transport carries the Grafana traffic, with any company CA, proxy or
+	// credential header already set on it. Nil means a direct connection with the
+	// system roots.
+	Transport http.RoundTripper
+	// Secrets returns values that must never leave the proxy in a result, such as
+	// a Cloudflare Access service token. A result that holds one is dropped. It may
+	// be nil.
+	Secrets func() []string
 	// Policy holds the local policy file and the narrowing from Tellagen.
 	Policy *policy.Engine
 }
@@ -97,8 +103,8 @@ func newExecutor(config Config) (*Executor, error) {
 		}
 		matchers = append(matchers, parsed...)
 	}
-	next := http.RoundTripper(config.Transport)
-	if config.Transport == nil {
+	next := config.Transport
+	if next == nil {
 		direct := http.DefaultTransport.(*http.Transport).Clone()
 		direct.Proxy = nil
 		next = direct
@@ -165,9 +171,39 @@ func (e *Executor) ApplyPolicy(update protocol.PolicyUpdate) {
 func (e *Executor) Execute(ctx context.Context, command protocol.Command) protocol.CommandResult {
 	started := time.Now()
 	result := e.execute(ctx, command)
+	if e.holdsSecret(result) {
+		result = errorResult(protocol.CodeSourceUnavailable, "the result held a credential of this proxy, so the proxy dropped it", false)
+	}
 	result.AttemptToken = command.AttemptToken
 	result.DurationMS = int(time.Since(started) / time.Millisecond)
 	return result
+}
+
+// holdsSecret reports whether a result holds one of the values the proxy keeps
+// to itself. A Grafana that echoes request headers in an error or a payload would
+// put the Cloudflare Access service token into a result this way.
+func (e *Executor) holdsSecret(result protocol.CommandResult) bool {
+	if e.config.Secrets == nil {
+		return false
+	}
+	values := e.config.Secrets()
+	if len(values) == 0 {
+		return false
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return true
+	}
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		escaped, _ := json.Marshal(value)
+		if bytes.Contains(encoded, []byte(value)) || bytes.Contains(encoded, escaped[1:len(escaped)-1]) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *Executor) execute(ctx context.Context, command protocol.Command) protocol.CommandResult {

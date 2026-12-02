@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -131,6 +132,8 @@ type fakeTellagen struct {
 	result  *protocol.CommandResult
 	auth    []string
 	command protocol.Command
+	// raw holds every request in full: method, address, headers and body.
+	raw []string
 }
 
 func newFakeTellagen(t *testing.T, command protocol.Command) *fakeTellagen {
@@ -141,8 +144,11 @@ func newFakeTellagen(t *testing.T, command protocol.Command) *fakeTellagen {
 }
 
 func (f *fakeTellagen) serve(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	f.mu.Lock()
 	f.auth = append(f.auth, r.URL.Path+" "+r.Header.Get("Authorization"))
+	f.raw = append(f.raw, fmt.Sprintf("%s %s %v %s", r.Method, r.URL, r.Header, body))
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch {
@@ -193,7 +199,13 @@ func (f *fakeTellagen) snapshot() (*protocol.Hello, *protocol.CommandResult) {
 }
 
 func fakeGrafana(t *testing.T) *httptest.Server {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(grafanaHandler())
+	t.Cleanup(server.Close)
+	return server
+}
+
+func grafanaHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/health":
 			_, _ = fmt.Fprint(w, `{"version":"12.2.1"}`)
@@ -208,9 +220,7 @@ func fakeGrafana(t *testing.T) *httptest.Server {
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
-	}))
-	t.Cleanup(server.Close)
-	return server
+	})
 }
 
 // The proxy, as built by main, says hello to a Tellagen and runs a command from its

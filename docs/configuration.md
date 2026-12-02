@@ -9,6 +9,8 @@ Each secret variable `X` can also be set as a file path in `X_FILE`. Set only on
 | `TELLAGEN_PROXY_TOKEN` or `_FILE` | required | The proxy token. It starts with `tlg_proxy_`. |
 | `GRAFANA_URL` | required | The address the proxy uses to reach Grafana. It never leaves your network. |
 | `GRAFANA_SERVICE_ACCOUNT_TOKEN` or `_FILE` | required | A Grafana service account token with the Viewer role. |
+| `GRAFANA_CF_ACCESS_CLIENT_ID` or `_FILE` | none | The client ID of a Cloudflare Access service token, for a Grafana that you can reach only through Cloudflare Access. Set it together with the client secret. |
+| `GRAFANA_CF_ACCESS_CLIENT_SECRET` or `_FILE` | none | The client secret of that service token. The proxy sends both as `CF-Access-Client-Id` and `CF-Access-Client-Secret` on every request to `GRAFANA_URL`, and to no other address. With them set, `GRAFANA_URL` must start with `https://`, unless it names this machine. |
 | `GRAFANA_PUBLIC_URL` | none | The address people open, for links to Grafana. |
 | `GRAFANA_ORG_ID` | none | A Grafana organization id above zero. |
 | `GRAFANA_ALLOWED_DATASOURCE_UIDS` | none | A comma-separated list of datasource UIDs. Tellagen can only shorten it. |

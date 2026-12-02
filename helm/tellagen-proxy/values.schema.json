@@ -40,7 +40,16 @@
         "publicUrl": { "type": "string", "pattern": "^(https?://.+)?$" },
         "orgId": { "type": ["string", "integer"], "pattern": "^[0-9]*$", "minimum": 1 },
         "token": { "type": "string" },
-        "allowedDatasourceUids": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "^[^,\\s]+$" } }
+        "allowedDatasourceUids": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "^[^,\\s]+$" } },
+        "cfAccess": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "clientId": { "type": "string" },
+            "clientSecret": { "type": "string" },
+            "enabled": { "type": "boolean" }
+          }
+        }
       }
     },
     "existingSecret": { "type": "string" },
@@ -49,7 +58,9 @@
       "additionalProperties": false,
       "properties": {
         "tellagenToken": { "type": "string", "pattern": "^[-._a-zA-Z0-9]+$" },
-        "grafanaToken": { "type": "string", "pattern": "^[-._a-zA-Z0-9]+$" }
+        "grafanaToken": { "type": "string", "pattern": "^[-._a-zA-Z0-9]+$" },
+        "cfAccessClientId": { "type": "string", "pattern": "^[-._a-zA-Z0-9]+$" },
+        "cfAccessClientSecret": { "type": "string", "pattern": "^[-._a-zA-Z0-9]+$" }
       }
     },
     "secretFiles": {
@@ -57,7 +68,9 @@
       "additionalProperties": false,
       "properties": {
         "tellagenToken": { "type": "string", "pattern": "^(/.+)?$" },
-        "grafanaToken": { "type": "string", "pattern": "^(/.+)?$" }
+        "grafanaToken": { "type": "string", "pattern": "^(/.+)?$" },
+        "cfAccessClientId": { "type": "string", "pattern": "^(/.+)?$" },
+        "cfAccessClientSecret": { "type": "string", "pattern": "^(/.+)?$" }
       }
     },
     "proxy": {

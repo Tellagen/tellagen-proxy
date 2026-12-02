@@ -54,14 +54,14 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- default (include "tellagen-proxy.fullname" .) .Values.existingSecret -}}
 {{- end -}}
 
-{{/* The chart makes a Secret only for tokens passed in the values. */}}
+{{/* The chart makes a Secret only for values passed in the values. */}}
 {{- define "tellagen-proxy.makesSecret" -}}
-{{- if and (not .Values.existingSecret) (or .Values.tellagen.token .Values.grafana.token) -}}true{{- end -}}
+{{- if and (not .Values.existingSecret) (or .Values.tellagen.token .Values.grafana.token .Values.grafana.cfAccess.clientId .Values.grafana.cfAccess.clientSecret) -}}true{{- end -}}
 {{- end -}}
 
-{{/* True when at least one token is read from the Secret volume. */}}
+{{/* True when at least one value is read from the Secret volume. */}}
 {{- define "tellagen-proxy.usesSecretVolume" -}}
-{{- if or (not .Values.secretFiles.tellagenToken) (not .Values.secretFiles.grafanaToken) -}}true{{- end -}}
+{{- if or (not .Values.secretFiles.tellagenToken) (not .Values.secretFiles.grafanaToken) (include "tellagen-proxy.cfAccessInSecret" (dict "root" . "value" .Values.grafana.cfAccess.clientId "file" .Values.secretFiles.cfAccessClientId)) (include "tellagen-proxy.cfAccessInSecret" (dict "root" . "value" .Values.grafana.cfAccess.clientSecret "file" .Values.secretFiles.cfAccessClientSecret)) -}}true{{- end -}}
 {{- end -}}
 
 {{- define "tellagen-proxy.tellagenTokenFile" -}}
@@ -85,6 +85,22 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- printf "%s/%s" (include "tellagen-proxy.secretsDir" .) .Values.secretKeys.grafanaToken -}}
 {{- else -}}
 {{- fail "The Grafana service account token is missing. Set grafana.token (with --set-file), existingSecret, or secretFiles.grafanaToken." -}}
+{{- end -}}
+{{- end -}}
+
+{{/* True when one Cloudflare Access value comes from the Secret volume: a value in the chart's values, or a key of your own Secret when grafana.cfAccess.enabled is true. */}}
+{{- define "tellagen-proxy.cfAccessInSecret" -}}
+{{- if and (not .file) (or .value (and .root.Values.existingSecret .root.Values.grafana.cfAccess.enabled)) -}}true{{- end -}}
+{{- end -}}
+
+{{/* The file of one Cloudflare Access value, or nothing when it has no source. */}}
+{{- define "tellagen-proxy.cfAccessFile" -}}
+{{- if .file -}}
+{{- if .value -}}{{- fail (printf "%s and %s are both set. Set only one, so that a rotated value cannot be hidden by a stale one." .valueName .fileName) -}}{{- end -}}
+{{- .file -}}
+{{- else if include "tellagen-proxy.cfAccessInSecret" . -}}
+{{- if and .root.Values.existingSecret .value -}}{{- fail (printf "%s and existingSecret are both set. Set only one." .valueName) -}}{{- end -}}
+{{- printf "%s/%s" (include "tellagen-proxy.secretsDir" .root) .key -}}
 {{- end -}}
 {{- end -}}
 
@@ -119,6 +135,19 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 - name: TELLAGEN_LABELS
   value: {{ join "," $pairs | quote }}
+{{- end }}
+{{- $cfId := include "tellagen-proxy.cfAccessFile" (dict "root" . "value" .Values.grafana.cfAccess.clientId "file" .Values.secretFiles.cfAccessClientId "key" .Values.secretKeys.cfAccessClientId "valueName" "grafana.cfAccess.clientId" "fileName" "secretFiles.cfAccessClientId") }}
+{{- $cfSecret := include "tellagen-proxy.cfAccessFile" (dict "root" . "value" .Values.grafana.cfAccess.clientSecret "file" .Values.secretFiles.cfAccessClientSecret "key" .Values.secretKeys.cfAccessClientSecret "valueName" "grafana.cfAccess.clientSecret" "fileName" "secretFiles.cfAccessClientSecret") }}
+{{- if or $cfId $cfSecret }}
+{{- if not (and $cfId $cfSecret) }}
+{{- fail "Cloudflare Access needs both a client ID and a client secret. Set both of grafana.cfAccess.clientId and grafana.cfAccess.clientSecret (or their secretFiles), or neither." }}
+{{- end }}
+- name: GRAFANA_CF_ACCESS_CLIENT_ID_FILE
+  value: {{ $cfId | quote }}
+- name: GRAFANA_CF_ACCESS_CLIENT_SECRET_FILE
+  value: {{ $cfSecret | quote }}
+{{- else if .Values.grafana.cfAccess.enabled }}
+{{- fail "grafana.cfAccess.enabled is true, but nothing provides the Cloudflare Access client ID and client secret. Set existingSecret, secretFiles.cfAccessClientId and secretFiles.cfAccessClientSecret, or the two values." }}
 {{- end }}
 - name: TELLAGEN_INSTALL_METHOD
   value: helm

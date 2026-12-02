@@ -65,6 +65,23 @@ helm install tellagen-proxy oci://ghcr.io/tellagen/charts/tellagen-proxy \
 
 The chart also supports token files from Vault Agent or a CSI driver (`secretFiles.*`). It supports a corporate proxy, a company CA bundle, a policy file, a NetworkPolicy and OpenShift. All values are in [`values.yaml`](helm/tellagen-proxy/values.yaml).
 
+### Grafana behind Cloudflare Access
+
+Give the proxy Grafana's inside address when you can. Inside your network it does not pass Cloudflare Access. If Grafana is reachable only through Cloudflare Access, create a service token in Cloudflare Zero Trust, add a policy that lets the token reach the Grafana application, and give the proxy the client ID and the client secret. Set both or neither: the proxy does not start with only one.
+
+With Docker, save them as the files `cf-access-client-id` and `cf-access-client-secret`, and add these lines to the `docker run` command:
+
+```sh
+  -v "$PWD/cf-access-client-id:/run/secrets/cf-access-client-id:ro" \
+  -v "$PWD/cf-access-client-secret:/run/secrets/cf-access-client-secret:ro" \
+  -e GRAFANA_CF_ACCESS_CLIENT_ID_FILE=/run/secrets/cf-access-client-id \
+  -e GRAFANA_CF_ACCESS_CLIENT_SECRET_FILE=/run/secrets/cf-access-client-secret \
+```
+
+With Helm, add `--set-file grafana.cfAccess.clientId=./cf-access-client-id --set-file grafana.cfAccess.clientSecret=./cf-access-client-secret` to the command. With your own Secret, add the keys `cf-access-client-id` and `cf-access-client-secret` to it and set `grafana.cfAccess.enabled=true`.
+
+The proxy sends them as `CF-Access-Client-Id` and `CF-Access-Client-Secret` on every request to Grafana, and to no other address. It never sends them to Tellagen and never writes them to its log or its audit lines. A result that holds one is dropped. With them set, `GRAFANA_URL` must start with `https://`, unless it names this machine.
+
 ### Check the connection
 
 ```sh

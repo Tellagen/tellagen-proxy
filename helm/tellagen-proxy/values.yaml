@@ -32,14 +32,28 @@ grafana:
   token: ""
   # A local allowlist. Tellagen can only make it smaller.
   allowedDatasourceUids: []
+  # Only when Grafana can be reached only through Cloudflare Access. The proxy
+  # sends the service token of Cloudflare Access with every Grafana request, as
+  # CF-Access-Client-Id and CF-Access-Client-Secret. It never sends it to Tellagen.
+  # Pass the values with --set-file, and the chart adds them to its Secret. Set
+  # both or neither. Inside your network you can use Grafana's inside address
+  # instead, which needs no service token.
+  cfAccess:
+    clientId: ""
+    clientSecret: ""
+    # Set to true when your own Secret (existingSecret) or secretFiles hold both.
+    enabled: false
 
 # A Secret you manage (kubectl, External Secrets, Sealed Secrets, SOPS). Do not
-# set tellagen.token or grafana.token together with it.
+# set tellagen.token, grafana.token or grafana.cfAccess values together with it.
 existingSecret: ""
-# The key of each token in the Secret. They become file names in the mounted directory.
+# The key of each value in the Secret. They become file names in the mounted directory.
+# The Cloudflare Access keys are read only when grafana.cfAccess is in use.
 secretKeys:
   tellagenToken: tellagen-proxy-token
   grafanaToken: grafana-service-account-token
+  cfAccessClientId: cf-access-client-id
+  cfAccessClientSecret: cf-access-client-secret
 
 # Files that something else writes: Vault Agent, Vault CSI, AWS or GCP CSI
 # providers, consul-template. The chart creates no Secret for a token set here.
@@ -47,6 +61,8 @@ secretKeys:
 secretFiles:
   tellagenToken: ""
   grafanaToken: ""
+  cfAccessClientId: ""
+  cfAccessClientSecret: ""
 
 proxy:
   # The corporate proxy for traffic to Tellagen. Grafana traffic goes direct.

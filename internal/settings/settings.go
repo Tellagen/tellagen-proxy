@@ -36,6 +36,11 @@ type Settings struct {
 	GrafanaOrgID          int64
 	AllowedDatasourceUIDs []string
 
+	// CFAccessClientID and CFAccessClientSecret are the optional service token of
+	// Cloudflare Access. Load makes sure that both are set or neither is.
+	CFAccessClientID     *Secret
+	CFAccessClientSecret *Secret
+
 	PolicyFile    string
 	TellagenCA    string
 	GrafanaCA     string
@@ -60,7 +65,7 @@ func (p Problems) Error() string {
 
 // Secrets lists the secrets that can be files, for WaitForFiles.
 func (s *Settings) Secrets() []*Secret {
-	return []*Secret{s.Token, s.GrafanaToken}
+	return []*Secret{s.Token, s.GrafanaToken, s.CFAccessClientID, s.CFAccessClientSecret}
 }
 
 // Environment gives Load what it needs from the machine. Tests replace it.
@@ -106,6 +111,9 @@ func Load(env Environment) (*Settings, error) {
 	l.checkToken(s.Token)
 	s.GrafanaURL = l.grafanaURL()
 	s.GrafanaToken = l.secret("GRAFANA_SERVICE_ACCOUNT_TOKEN", true)
+	s.CFAccessClientID = l.secret("GRAFANA_CF_ACCESS_CLIENT_ID", false)
+	s.CFAccessClientSecret = l.secret("GRAFANA_CF_ACCESS_CLIENT_SECRET", false)
+	l.checkAccess(s)
 	s.GrafanaPublicURL = l.publicURL()
 	s.GrafanaOrgID = l.orgID()
 	s.AllowedDatasourceUIDs = l.uids()
@@ -176,6 +184,21 @@ func (l *loader) checkToken(token *Secret) {
 	}
 	if _, _, ok := protocol.ParseToken(token.inline); !ok {
 		l.problem("%s does not look like a Tellagen proxy token. It starts with %s. Copy it whole from Settings, without quotes", token.name, protocol.TokenPrefix)
+	}
+}
+
+// checkAccess adds a problem when only one of the two Cloudflare Access settings
+// is set, because half a service token never works, and when the token would go
+// over plain http to a host that is not on this machine.
+func (l *loader) checkAccess(s *Settings) {
+	id, secret := s.CFAccessClientID, s.CFAccessClientSecret
+	switch {
+	case id.configured() && !secret.configured():
+		l.problem("%s is set, but %s or %s_FILE is not. Set both Cloudflare Access settings or neither", id.Source(), secret.Name(), secret.Name())
+	case secret.configured() && !id.configured():
+		l.problem("%s is set, but %s or %s_FILE is not. Set both Cloudflare Access settings or neither", secret.Source(), id.Name(), id.Name())
+	case id.configured() && s.GrafanaURL != nil && s.GrafanaURL.Scheme == "http" && !localHost(s.GrafanaURL.Hostname()):
+		l.problem("GRAFANA_URL starts with http://, so the Cloudflare Access service token would cross the network unencrypted. Use the https:// address")
 	}
 }
 

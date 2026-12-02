@@ -9,9 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+
+	"github.com/tellagen/tellagen-proxy/internal/settings"
 )
 
 type fakeGrafana struct {
@@ -136,6 +140,53 @@ func TestSmokeQueriesPrometheusAndLoki(t *testing.T) {
 	}
 	if _, _, err := client.Smoke(t.Context(), Datasource{UID: "x", Type: "mysql"}); err == nil {
 		t.Error("Smoke(mysql) must refuse")
+	}
+}
+
+const (
+	testAccessID     = "cf_access_test_id.access"
+	testAccessSecret = "cf_access_test_secret_0123456789abcdef"
+)
+
+// With a Cloudflare Access service token set, every call carries it, the health
+// check that needs no login included, because Access guards the whole host.
+func TestEveryCallCarriesTheServiceTokenWhenOneIsSet(t *testing.T) {
+	f := newFakeGrafana(t)
+	values := map[string]string{
+		"TELLAGEN_PROXY_TOKEN":            "tlg_proxy_01JD8K2A-0000.secretsecretsecret",
+		"GRAFANA_URL":                     f.server.URL,
+		"GRAFANA_SERVICE_ACCOUNT_TOKEN":   "glsa_secret",
+		"GRAFANA_CF_ACCESS_CLIENT_ID":     testAccessID,
+		"GRAFANA_CF_ACCESS_CLIENT_SECRET": testAccessSecret,
+	}
+	s, err := settings.Load(settings.Environment{Getenv: func(name string) string { return values[name] }, ReadFile: os.ReadFile, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := New(Config{BaseURL: s.GrafanaURL, Transport: s.WithGrafanaAccess(http.DefaultTransport), Token: s.GrafanaToken.Value})
+	ctx := t.Context()
+	if _, err := client.Health(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Identity(ctx); err != nil {
+		t.Fatal(err)
+	}
+	datasources, err := client.Datasources(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, datasource := range datasources {
+		if _, _, err := client.Smoke(ctx, datasource); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.headers) < 6 {
+		t.Fatalf("Grafana saw %d requests, want the health, identity, list and smoke calls", len(f.headers))
+	}
+	for i, header := range f.headers {
+		if header.Get("CF-Access-Client-Id") != testAccessID || header.Get("CF-Access-Client-Secret") != testAccessSecret {
+			t.Errorf("request %d carried %q and %q", i, header.Get("CF-Access-Client-Id"), header.Get("CF-Access-Client-Secret"))
+		}
 	}
 }
 

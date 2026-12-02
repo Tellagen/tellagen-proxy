@@ -44,13 +44,19 @@ func assertRejected(t *testing.T, result protocol.CommandResult, code string) {
 	}
 }
 
-func TestEveryCapabilityRunsThroughTheStub(t *testing.T) {
+// capabilityCase is one capability with arguments the stub answers and a check of
+// what comes back.
+type capabilityCase struct {
+	capability string
+	args       any
+	check      func(t *testing.T, data *protocol.ResultData)
+}
+
+// capabilityCases holds one case for each capability. Tests that must hold for
+// every capability run over it.
+func capabilityCases() []capabilityCase {
 	expr := `hikaricp_connections_active{service="checkout"}`
-	tests := []struct {
-		capability string
-		args       any
-		check      func(t *testing.T, data *protocol.ResultData)
-	}{
+	return []capabilityCase{
 		{protocol.CapabilityPrometheusQueryRange, promRange(expr), func(t *testing.T, data *protocol.ResultData) {
 			if data.Kind != protocol.DataMatrix || len(data.Series) != 1 || data.Series[0].Stats.Max != 100 || data.Series[0].StepS != 30 {
 				t.Errorf("data = %+v", data)
@@ -137,8 +143,11 @@ func TestEveryCapabilityRunsThroughTheStub(t *testing.T) {
 			}
 		}},
 	}
+}
+
+func TestEveryCapabilityRunsThroughTheStub(t *testing.T) {
 	covered := map[string]bool{}
-	for _, tt := range tests {
+	for _, tt := range capabilityCases() {
 		covered[tt.capability] = true
 		t.Run(tt.capability, func(t *testing.T) {
 			f := newFixture(t, allowAllPolicy, defaultUpdate())
