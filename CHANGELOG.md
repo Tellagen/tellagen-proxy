@@ -4,6 +4,8 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
 ### Added
 
 - Two optional settings, `GRAFANA_CF_ACCESS_CLIENT_ID` and `GRAFANA_CF_ACCESS_CLIENT_SECRET` (each also as `_FILE`), for a Grafana that you can reach only through Cloudflare Access. The proxy sends them as `CF-Access-Client-Id` and `CF-Access-Client-Secret` on every request to Grafana, from the executor, the hello and `doctor`, and to no other address. Set both or neither: the proxy does not start with only one, or with a plain `http://` Grafana address that is not on the same machine. The values never go to Tellagen, to the log or to an audit line, and a result that holds one is dropped.
