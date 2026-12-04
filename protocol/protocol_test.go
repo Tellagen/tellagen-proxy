@@ -32,6 +32,10 @@ var addedFixtureDigests = map[string]struct {
 	files  []string
 	digest string
 }{
+	"1/measure_query": {
+		files:  []string{"testdata/args/prometheus.measure_query.json"},
+		digest: "55cac3fd893df72a4bb4e9ad69684320ffa069172c3ebab056c65b778d3584e0",
+	},
 	"1/alert_rule_details": {
 		files:  []string{"testdata/args/grafana.alert_rule_versions.json", "testdata/messages/result_ok_alert_rule_versions.json", "testdata/messages/result_ok_alert_rules_detail.json"},
 		digest: "38a78727285519a6e823d2002ef5a6c355ba2bf6dce4cc0e39c2c846a686c795",
@@ -276,7 +280,7 @@ func TestCapabilityCatalog(t *testing.T) {
 	want := []string{
 		"grafana.alert_rule_versions", "grafana.get_dashboard_panel_queries", "grafana.list_alert_rules", "grafana.list_datasources", "grafana.search_dashboards",
 		"loki.list_label_values", "loki.query_patterns", "loki.query_range",
-		"prometheus.list_label_values", "prometheus.list_metric_names", "prometheus.query_instant", "prometheus.query_range",
+		"prometheus.list_label_values", "prometheus.list_metric_names", "prometheus.measure_query", "prometheus.query_instant", "prometheus.query_range",
 	}
 	var got []string
 	for _, capability := range Capabilities() {
@@ -311,6 +315,9 @@ func TestCapabilityCeilingsCoverThePolicyMaximums(t *testing.T) {
 	if got := limits[CapabilityPrometheusQueryRange]; got.MaxRangeS != 7*24*60*60 || got.MaxPoints != 500 {
 		t.Errorf("prometheus.query_range = %+v", got)
 	}
+	if got := limits[CapabilityPrometheusMeasureQuery]; got != limits[CapabilityPrometheusQueryRange] {
+		t.Errorf("prometheus.measure_query = %+v, want the limits of prometheus.query_range", got)
+	}
 	if got := limits[CapabilityLokiQueryRange]; got.MaxRangeS != 24*60*60 || got.MaxLines != 50 || got.MaxLineChars != 500 {
 		t.Errorf("loki.query_range = %+v", got)
 	}
@@ -323,6 +330,7 @@ func TestGoldenArgsParseStrictlyAndSummarize(t *testing.T) {
 	summaries := map[string]ArgsSummary{
 		CapabilityPrometheusQueryRange:      {DatasourceUID: "prom-prod", Query: `sum(rate(http_requests_total{service="checkout-api"}[5m]))`, StepS: 30},
 		CapabilityPrometheusQueryInstant:    {DatasourceUID: "prom-prod", Query: `up{job="checkout-api"}`},
+		CapabilityPrometheusMeasureQuery:    {DatasourceUID: "prom-prod", Query: `histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service="{{service}}"}[5m])))`, StepS: 30},
 		CapabilityPrometheusListMetricNames: {DatasourceUID: "prom-prod", Query: "http_request_duration.*"},
 		CapabilityPrometheusListLabelValues: {DatasourceUID: "prom-prod", Query: "service http_requests_total"},
 		CapabilityLokiQueryRange:            {DatasourceUID: "loki-prod", Query: `sum(count_over_time({app="checkout-api"} |= "connection pool exhausted" [1m]))`, StepS: 60},

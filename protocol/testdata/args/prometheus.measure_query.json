@@ -1,0 +1,2 @@
+{"datasource_uid": "prom-prod", "template": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service=\"{{service}}\"}[5m])))", "service": "checkout-api",
+ "start": "2026-11-04T13:09:00Z", "end": "2026-11-04T15:00:00Z", "step_s": 30}

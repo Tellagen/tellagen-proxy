@@ -70,6 +70,11 @@ func capabilityCases() []capabilityCase {
 				t.Errorf("labels = %v", data.Samples[0].Labels)
 			}
 		}},
+		{protocol.CapabilityPrometheusMeasureQuery, protocol.PrometheusMeasureQueryArgs{DatasourceUID: "prom-prod", Template: `hikaricp_connections_active{service="{{service}}"}`, Service: "checkout", End: stubT0}, func(t *testing.T, data *protocol.ResultData) {
+			if data.Kind != protocol.DataVector || len(data.Samples) != 1 || data.Samples[0].Value != 7 {
+				t.Fatalf("data = %+v", data)
+			}
+		}},
 		{protocol.CapabilityPrometheusListMetricNames, protocol.PrometheusListMetricNamesArgs{DatasourceUID: "prom-prod", Match: "check"}, func(t *testing.T, data *protocol.ResultData) {
 			if data.Kind != protocol.DataNames || !reflect.DeepEqual(data.Names, []string{"checkout", "[redacted:email]", "payments"}) {
 				t.Errorf("data = %+v", data)

@@ -27,6 +27,9 @@ const (
 	CapabilityGrafanaListAlertRules     = "grafana.list_alert_rules"
 	// CapabilityGrafanaAlertRuleVersions reads the version history of one alert rule.
 	CapabilityGrafanaAlertRuleVersions = "grafana.alert_rule_versions"
+	// CapabilityPrometheusMeasureQuery runs one measure that an admin approved in Tellagen,
+	// with the service set into its text by the proxy.
+	CapabilityPrometheusMeasureQuery = "prometheus.measure_query"
 )
 
 // Capability families. A family is the part of the name before the dot.
@@ -103,6 +106,11 @@ var capabilityCatalog = []catalogEntry{
 	{
 		Capability{CapabilityPrometheusQueryInstant, 1, Limits{MaxSeries: 50, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
 		func() Args { return &PrometheusQueryInstantArgs{} },
+	},
+	{
+		// The same limits as a range query: a measure runs as an instant or a range query.
+		Capability{CapabilityPrometheusMeasureQuery, 1, Limits{MaxRangeS: 7 * day, MaxPoints: 500, MaxSeries: 50, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
+		func() Args { return &PrometheusMeasureQueryArgs{} },
 	},
 	{
 		Capability{CapabilityPrometheusListMetricNames, 1, Limits{MaxItems: 200, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
@@ -214,7 +222,8 @@ type Args interface {
 }
 
 // ParseArgs decodes the arguments of a command strictly: a field that this
-// version of the capability does not know is an error.
+// version of the capability does not know is an error. Arguments with a Validate
+// method are checked as well.
 func ParseArgs(capability string, raw json.RawMessage) (Args, error) {
 	for _, entry := range capabilityCatalog {
 		if entry.capability.Name != capability {
@@ -225,6 +234,11 @@ func ParseArgs(capability string, raw json.RawMessage) (Args, error) {
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(args); err != nil {
 			return nil, fmt.Errorf("decode %s args: %w", capability, err)
+		}
+		if checked, ok := args.(interface{ Validate() error }); ok {
+			if err := checked.Validate(); err != nil {
+				return nil, fmt.Errorf("check %s args: %w", capability, err)
+			}
 		}
 		return args, nil
 	}
