@@ -235,6 +235,12 @@ func TestContractWithRealGrafana(t *testing.T) {
 		t.Errorf("matrix = %+v", matrix.Data)
 	}
 
+	measure := run(protocol.CapabilityPrometheusMeasureQuery, protocol.PrometheusMeasureQueryArgs{DatasourceUID: "prom-prod", Template: `up{job="{{service}}"}`, Service: "prometheus", End: time.Now().UTC()})
+	mustBeOK("measure_query", measure)
+	if len(measure.Data.Samples) != 1 || measure.Data.Samples[0].Value != 1 {
+		t.Errorf("measure = %+v", measure.Data)
+	}
+
 	names := run(protocol.CapabilityPrometheusListMetricNames, protocol.PrometheusListMetricNamesArgs{DatasourceUID: "prom-prod", Match: "^up$"})
 	mustBeOK("list_metric_names", names)
 	if len(names.Data.Names) != 1 || names.Data.Names[0] != "up" {

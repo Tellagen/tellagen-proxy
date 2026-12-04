@@ -36,6 +36,7 @@ var capabilityVersions = func() map[string]int {
 var capabilityTools = map[string]*mcpgrafana.Tool{
 	protocol.CapabilityPrometheusQueryRange:      &tools.QueryPrometheus,
 	protocol.CapabilityPrometheusQueryInstant:    &tools.QueryPrometheus,
+	protocol.CapabilityPrometheusMeasureQuery:    &tools.QueryPrometheus,
 	protocol.CapabilityPrometheusListMetricNames: &tools.ListPrometheusMetricNames,
 	protocol.CapabilityPrometheusListLabelValues: &tools.ListPrometheusLabelValues,
 	protocol.CapabilityLokiQueryRange:            &tools.QueryLokiLogs,
@@ -124,6 +125,8 @@ func (e *Executor) prepare(view *policy.View, capability string, args protocol.A
 		return preparePrometheusRange(base, tool, typed, limits)
 	case *protocol.PrometheusQueryInstantArgs:
 		return preparePrometheusInstant(base, tool, typed, limits)
+	case *protocol.PrometheusMeasureQueryArgs:
+		return prepareMeasureQuery(base, tool, typed, limits)
 	case *protocol.PrometheusListMetricNamesArgs:
 		return prepareMetricNames(base, tool, typed, limits)
 	case *protocol.PrometheusListLabelValuesArgs:

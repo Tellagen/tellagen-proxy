@@ -52,10 +52,11 @@ command --> policy --> guard --> read-only call --> reduce --> redact --> cut an
 | Redact | Removes emails, IP addresses, tokens, keys and card numbers, secret-looking fields, and the matches of the policy's extra rules. It runs before any cut, so a secret is never cut in half before it is seen. | `redact` |
 | Cut and fit | Cuts long lines and labels, and drops items until the result fits the byte limit. The result says it was truncated. | `internal/reduce` |
 
-Two details matter for an audit:
+Three details matter for an audit:
 
 - **Deny by default for data.** Until Tellagen sends a policy update, no datasource is allowed, log lines are off, and redaction is on (`policy.NewEngine`). The policy file can limit the datasources further, but it can never allow what Tellagen has not chosen.
 - **A fixed set of tools.** `allowedTools` in `internal/executor/tools.go` names ten grafana-mcp tools one by one. There is no generic API tool, no SQL tool and no capability that takes a URL. `tools.lock.json` pins the input schema of each tool and the version of grafana-mcp. The proxy refuses to start if any tool changed or is not marked read-only.
+- **A service name is data, never query text.** `prometheus.measure_query` runs a query text that an admin approved in Tellagen, with one placeholder, `{{service}}`. The proxy parses the text, accepts the placeholder only as the whole value of an `=` matcher, sets the service as an escaped label value, and sends the printed query through the same guard and limits as any other Prometheus query. A name that holds a quote or a PromQL fragment stays one value (`internal/executor/measure.go`).
 
 The audit line of a command (`internal/agent/audit.go`) holds the query, the datasource, the outcome and the redaction counts. It holds no token and no result data.
 
