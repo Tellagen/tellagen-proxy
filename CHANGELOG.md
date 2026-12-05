@@ -4,6 +4,8 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-04
+
 ### Added
 
 - A new read-only capability, `prometheus.measure_query`, runs a saved measure: a query text that an admin approved in Tellagen, with the placeholder `{{service}}` where a service name goes. The proxy parses the text and accepts the placeholder only as the whole value of an `=` label matcher. It sets the service as an escaped label value, so a name that holds a quote or a PromQL fragment stays one value, and a placeholder anywhere else is refused. The filled query then runs as an ordinary Prometheus query, an instant query or a range query, under the same guard, datasource rule, range, series and size limits (the `metrics` keys of the policy file). A measure with no placeholder runs as written. The audit line shows the saved text, never the filled query. It is on unless the `capabilities` list of the policy file leaves it out. A proxy that predates this change does not offer it.
