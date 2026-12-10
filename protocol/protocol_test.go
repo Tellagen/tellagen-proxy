@@ -40,6 +40,10 @@ var addedFixtureDigests = map[string]struct {
 		files:  []string{"testdata/args/grafana.alert_rule_versions.json", "testdata/messages/result_ok_alert_rule_versions.json", "testdata/messages/result_ok_alert_rules_detail.json"},
 		digest: "38a78727285519a6e823d2002ef5a6c355ba2bf6dce4cc0e39c2c846a686c795",
 	},
+	"1/datasource_alert_rules": {
+		files:  []string{"testdata/args/grafana.list_datasource_alert_rules.json"},
+		digest: "68d85c366166fc5426a5bc14890404e443fc8d16b41c11720d8f3b50ee944803",
+	},
 }
 
 // messageFixtures maps each golden file to the message it holds.
@@ -278,7 +282,7 @@ func TestEmptyDatasourceListSurvivesTheWire(t *testing.T) {
 
 func TestCapabilityCatalog(t *testing.T) {
 	want := []string{
-		"grafana.alert_rule_versions", "grafana.get_dashboard_panel_queries", "grafana.list_alert_rules", "grafana.list_datasources", "grafana.search_dashboards",
+		"grafana.alert_rule_versions", "grafana.get_dashboard_panel_queries", "grafana.list_alert_rules", "grafana.list_datasource_alert_rules", "grafana.list_datasources", "grafana.search_dashboards",
 		"loki.list_label_values", "loki.query_patterns", "loki.query_range",
 		"prometheus.list_label_values", "prometheus.list_metric_names", "prometheus.measure_query", "prometheus.query_instant", "prometheus.query_range",
 	}
@@ -328,19 +332,20 @@ func TestCapabilityCeilingsCoverThePolicyMaximums(t *testing.T) {
 
 func TestGoldenArgsParseStrictlyAndSummarize(t *testing.T) {
 	summaries := map[string]ArgsSummary{
-		CapabilityPrometheusQueryRange:      {DatasourceUID: "prom-prod", Query: `sum(rate(http_requests_total{service="checkout-api"}[5m]))`, StepS: 30},
-		CapabilityPrometheusQueryInstant:    {DatasourceUID: "prom-prod", Query: `up{job="checkout-api"}`},
-		CapabilityPrometheusMeasureQuery:    {DatasourceUID: "prom-prod", Query: `histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service="{{service}}"}[5m])))`, StepS: 30},
-		CapabilityPrometheusListMetricNames: {DatasourceUID: "prom-prod", Query: "http_request_duration.*"},
-		CapabilityPrometheusListLabelValues: {DatasourceUID: "prom-prod", Query: "service http_requests_total"},
-		CapabilityLokiQueryRange:            {DatasourceUID: "loki-prod", Query: `sum(count_over_time({app="checkout-api"} |= "connection pool exhausted" [1m]))`, StepS: 60},
-		CapabilityLokiQueryPatterns:         {DatasourceUID: "loki-prod", Query: `{app="checkout-api", level="error"}`},
-		CapabilityLokiListLabelValues:       {DatasourceUID: "loki-prod", Query: "app"},
-		CapabilityGrafanaListDatasources:    {Query: "prometheus"},
-		CapabilityGrafanaSearchDashboards:   {Query: "checkout"},
-		CapabilityGrafanaGetPanelQueries:    {Query: "checkout"},
-		CapabilityGrafanaListAlertRules:     {Query: "checkout"},
-		CapabilityGrafanaAlertRuleVersions:  {Query: "rule-5xx"},
+		CapabilityPrometheusQueryRange:            {DatasourceUID: "prom-prod", Query: `sum(rate(http_requests_total{service="checkout-api"}[5m]))`, StepS: 30},
+		CapabilityPrometheusQueryInstant:          {DatasourceUID: "prom-prod", Query: `up{job="checkout-api"}`},
+		CapabilityPrometheusMeasureQuery:          {DatasourceUID: "prom-prod", Query: `histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{service="{{service}}"}[5m])))`, StepS: 30},
+		CapabilityPrometheusListMetricNames:       {DatasourceUID: "prom-prod", Query: "http_request_duration.*"},
+		CapabilityPrometheusListLabelValues:       {DatasourceUID: "prom-prod", Query: "service http_requests_total"},
+		CapabilityLokiQueryRange:                  {DatasourceUID: "loki-prod", Query: `sum(count_over_time({app="checkout-api"} |= "connection pool exhausted" [1m]))`, StepS: 60},
+		CapabilityLokiQueryPatterns:               {DatasourceUID: "loki-prod", Query: `{app="checkout-api", level="error"}`},
+		CapabilityLokiListLabelValues:             {DatasourceUID: "loki-prod", Query: "app"},
+		CapabilityGrafanaListDatasources:          {Query: "prometheus"},
+		CapabilityGrafanaSearchDashboards:         {Query: "checkout"},
+		CapabilityGrafanaGetPanelQueries:          {Query: "checkout"},
+		CapabilityGrafanaListAlertRules:           {Query: "checkout"},
+		CapabilityGrafanaAlertRuleVersions:        {Query: "rule-5xx"},
+		CapabilityGrafanaListDatasourceAlertRules: {DatasourceUID: "prom-prod", Query: "5xx"},
 	}
 	for _, capability := range Capabilities() {
 		t.Run(capability.Name, func(t *testing.T) {

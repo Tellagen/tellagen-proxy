@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -363,5 +364,147 @@ func TestShortDuration(t *testing.T) {
 		if got := shortDuration(in); got != want {
 			t.Errorf("shortDuration(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// The rules that a datasource keeps come from the ruler of that datasource, only the alerting
+// ones, narrowed by the part of the name. They have no uid, so no detail read follows.
+func TestDatasourceAlertRulesComeFromTheRulerOfTheDatasource(t *testing.T) {
+	f := newFixture(t, allowAllPolicy, defaultUpdate())
+	var asked []string
+	f.stub.override = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.HasPrefix(r.URL.Path, "/api/prometheus/") {
+			asked = append(asked, r.URL.Path+"?"+r.URL.Query().Get("type"))
+		}
+		return false
+	}
+	args := protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "prom-prod", Query: "5xx"}
+	result := f.executor.Execute(context.Background(), command(t, protocol.CapabilityGrafanaListDatasourceAlertRules, args))
+	assertValid(t, result)
+	if result.Status != protocol.StatusOK || len(result.Data.AlertRules) != 1 {
+		t.Fatalf("result = %+v, error %+v", result, result.Error)
+	}
+	if len(asked) != 1 || asked[0] != "/api/prometheus/prom-prod/api/v1/rules?alert" {
+		t.Errorf("asked = %v, want one read of the alerting rules of prom-prod", asked)
+	}
+	rule := result.Data.AlertRules[0]
+	if rule.Title != "High5xxRate" || rule.UID != "" || rule.State != "firing" || rule.For != "5m" || rule.DatasourceUID != "prom-prod" {
+		t.Errorf("rule = %+v", rule)
+	}
+	if rule.Expr != `(sum(rate(http_requests_total{code=~"5.."}[5m])) / sum(rate(http_requests_total[5m])))` {
+		t.Errorf("expr = %q, want the left side of the comparison", rule.Expr)
+	}
+	if rule.Threshold == nil || rule.Threshold.Op != protocol.ThresholdGreaterThan || rule.Threshold.Value != 0.01 || rule.Threshold.To != nil {
+		t.Errorf("threshold = %+v", rule.Threshold)
+	}
+	if strings.Contains(fmt.Sprint(rule.Labels), "mari@example.ee") || rule.Labels["severity"] != "page" {
+		t.Errorf("labels = %v", rule.Labels)
+	}
+	for _, request := range f.stub.recorded() {
+		if strings.Contains(request.Path, "/api/ruler/") || strings.Contains(request.Path, "/provisioning/") {
+			t.Errorf("a detail read was made for a rule with no uid: %s", request.Path)
+		}
+	}
+}
+
+func TestTheToolCallOfDatasourceAlertRulesNamesTheDatasourceTheTypeAndTheName(t *testing.T) {
+	f := newFixture(t, allowAllPolicy, defaultUpdate())
+	view := f.executor.policy.Current()
+	encoded, _ := json.Marshal(protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "loki-prod", Query: "5xx"})
+	parsed, err := protocol.ParseArgs(protocol.CapabilityGrafanaListDatasourceAlertRules, encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits := view.Limits(protocol.CapabilityGrafanaListDatasourceAlertRules, protocol.Limits{})
+	plan, rejection := f.executor.prepare(view, protocol.CapabilityGrafanaListDatasourceAlertRules, parsed, limits)
+	if rejection != nil {
+		t.Fatal(rejection)
+	}
+	if plan.datasource != "loki-prod" {
+		t.Errorf("plan datasource = %q: the policy check reads it", plan.datasource)
+	}
+	var called map[string]any
+	_, _, _, failure := plan.run(func(_ *mcpgrafana.Tool, args any) (string, *callFailure) {
+		called, _ = args.(map[string]any)
+		return "[]", nil
+	})
+	if failure != nil {
+		t.Fatalf("failure = %+v", failure)
+	}
+	if called["operation"] != "list" || called["datasource_uid"] != "loki-prod" || called["rule_type"] != "alerting" || called["search_rule_name"] != "5xx" || called["rule_limit"] == nil {
+		t.Errorf("tool args = %v", called)
+	}
+}
+
+// A threshold is split off only from a plain `> number` or `< number` at the top. Any other rule
+// keeps its whole expression and has no threshold.
+func TestADatasourceRuleGivesAThresholdOnlyForAPlainComparison(t *testing.T) {
+	tests := []struct {
+		query    string
+		wantExpr string
+		wantOp   string
+		want     float64
+	}{
+		{query: "x > 0.01", wantExpr: "x", wantOp: protocol.ThresholdGreaterThan, want: 0.01},
+		{query: "x < 5", wantExpr: "x", wantOp: protocol.ThresholdLessThan, want: 5},
+		{query: "(sum(rate(a[5m])) / sum(rate(b[5m]))) > 0.01", wantExpr: "(sum(rate(a[5m])) / sum(rate(b[5m])))", wantOp: protocol.ThresholdGreaterThan, want: 0.01},
+		{query: "(x > 2)", wantExpr: "x", wantOp: protocol.ThresholdGreaterThan, want: 2},
+		{query: "x >= 1", wantExpr: "x >= 1"},
+		{query: "x > bool 1", wantExpr: "x > bool 1"},
+		{query: "x > 1 and y > 2", wantExpr: "x > 1 and y > 2"},
+		{query: "x > y", wantExpr: "x > y"},
+		{query: "1 < x", wantExpr: "1 < x"},
+		{query: `sum(rate({app="api"} |= "error" [5m])) > 10`, wantExpr: `sum(rate({app="api"} |= "error" [5m])) > 10`},
+	}
+	f := newFixture(t, allowAllPolicy, defaultUpdate())
+	view := f.executor.policy.Current()
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			encoded, _ := json.Marshal(protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "prom-prod"})
+			parsed, err := protocol.ParseArgs(protocol.CapabilityGrafanaListDatasourceAlertRules, encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, rejection := f.executor.prepare(view, protocol.CapabilityGrafanaListDatasourceAlertRules, parsed, view.Limits(protocol.CapabilityGrafanaListDatasourceAlertRules, protocol.Limits{}))
+			if rejection != nil {
+				t.Fatal(rejection)
+			}
+			listed, _ := json.Marshal([]map[string]any{{"title": "R", "type": "alerting", "query": tt.query}})
+			data, _, _, failure := plan.run(func(*mcpgrafana.Tool, any) (string, *callFailure) { return string(listed), nil })
+			if failure != nil || len(data.AlertRules) != 1 {
+				t.Fatalf("data = %+v, failure = %+v", data, failure)
+			}
+			rule := data.AlertRules[0]
+			if rule.Expr != tt.wantExpr {
+				t.Errorf("expr = %q, want %q", rule.Expr, tt.wantExpr)
+			}
+			if tt.wantOp == "" {
+				if rule.Threshold != nil {
+					t.Errorf("threshold = %+v, want none", rule.Threshold)
+				}
+				return
+			}
+			if rule.Threshold == nil || rule.Threshold.Op != tt.wantOp || rule.Threshold.Value != tt.want {
+				t.Errorf("threshold = %+v, want %s %v", rule.Threshold, tt.wantOp, tt.want)
+			}
+		})
+	}
+}
+
+// A ruler that fails gives a failed command, never an empty list that would read as no rules.
+func TestAFailedRulerReadIsAnErrorAndNotAnEmptyList(t *testing.T) {
+	f := newFixture(t, allowAllPolicy, defaultUpdate())
+	f.stub.override = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.HasPrefix(r.URL.Path, "/api/prometheus/prom-prod/") {
+			http.Error(w, `{"message":"ruler unavailable"}`, http.StatusBadGateway)
+			return true
+		}
+		return false
+	}
+	args := protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "prom-prod"}
+	result := f.executor.Execute(context.Background(), command(t, protocol.CapabilityGrafanaListDatasourceAlertRules, args))
+	assertValid(t, result)
+	if result.Status != protocol.StatusError || result.Error == nil || (result.Data != nil && result.Data.Kind != "") {
+		t.Fatalf("result = %+v, error %+v", result, result.Error)
 	}
 }

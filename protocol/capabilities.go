@@ -25,6 +25,9 @@ const (
 	CapabilityGrafanaSearchDashboards   = "grafana.search_dashboards"
 	CapabilityGrafanaGetPanelQueries    = "grafana.get_dashboard_panel_queries"
 	CapabilityGrafanaListAlertRules     = "grafana.list_alert_rules"
+	// CapabilityGrafanaListDatasourceAlertRules lists the alert rules that a Prometheus or
+	// Loki datasource keeps in its own ruler, which grafana.list_alert_rules does not return.
+	CapabilityGrafanaListDatasourceAlertRules = "grafana.list_datasource_alert_rules"
 	// CapabilityGrafanaAlertRuleVersions reads the version history of one alert rule.
 	CapabilityGrafanaAlertRuleVersions = "grafana.alert_rule_versions"
 	// CapabilityPrometheusMeasureQuery runs one measure that an admin approved in Tellagen,
@@ -149,6 +152,10 @@ var capabilityCatalog = []catalogEntry{
 		func() Args { return &GrafanaListAlertRulesArgs{} },
 	},
 	{
+		Capability{CapabilityGrafanaListDatasourceAlertRules, 1, Limits{MaxItems: 100, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
+		func() Args { return &GrafanaListDatasourceAlertRulesArgs{} },
+	},
+	{
 		Capability{CapabilityGrafanaAlertRuleVersions, 1, Limits{MaxItems: MaxAlertRuleVersions, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
 		func() Args { return &GrafanaAlertRuleVersionsArgs{} },
 	},
@@ -182,7 +189,8 @@ func IsDiscoveryCapability(name string) bool {
 	case CapabilityPrometheusListMetricNames, CapabilityPrometheusListLabelValues,
 		CapabilityLokiListLabelValues, CapabilityGrafanaListDatasources,
 		CapabilityGrafanaSearchDashboards, CapabilityGrafanaGetPanelQueries,
-		CapabilityGrafanaListAlertRules, CapabilityGrafanaAlertRuleVersions:
+		CapabilityGrafanaListAlertRules, CapabilityGrafanaAlertRuleVersions,
+		CapabilityGrafanaListDatasourceAlertRules:
 		return true
 	}
 	return false
@@ -373,6 +381,18 @@ type GrafanaListAlertRulesArgs struct {
 // Summary implements Args.
 func (a *GrafanaListAlertRulesArgs) Summary() ArgsSummary {
 	return ArgsSummary{Query: a.Query}
+}
+
+// GrafanaListDatasourceAlertRulesArgs are the arguments of
+// grafana.list_datasource_alert_rules. Query is a part of the rule name.
+type GrafanaListDatasourceAlertRulesArgs struct {
+	DatasourceUID string `json:"datasource_uid"`
+	Query         string `json:"query,omitempty"`
+}
+
+// Summary implements Args.
+func (a *GrafanaListDatasourceAlertRulesArgs) Summary() ArgsSummary {
+	return ArgsSummary{DatasourceUID: a.DatasourceUID, Query: a.Query}
 }
 
 // MaxAlertRuleVersions is how many versions of one rule grafana.alert_rule_versions returns.
