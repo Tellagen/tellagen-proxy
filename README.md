@@ -6,7 +6,7 @@ The proxy lets Tellagen read a Grafana that it cannot reach, for example one in 
 
 ## What the proxy does
 
-- It only reads. Every request is one of eleven typed read-only calls for Prometheus, Loki and Grafana lookups. The proxy checks each query before it runs. It sends `GET`, or `POST` only to `/api/ds/query`, and follows no redirects.
+- It only reads. Every request is one of fourteen typed read-only calls for Prometheus, Loki and Grafana lookups. The proxy checks each query before it runs. It sends `GET`, or `POST` only to `/api/ds/query`, and follows no redirects.
 - It only connects out. The one port it opens (`8080`) serves health checks and metrics.
 - You set the limits. A local policy file sets the highest limits. Tellagen can lower them but never raise them. No datasource is queried until an admin picks one in Tellagen.
 - It removes secrets. Emails, IP addresses, tokens, keys and card numbers are removed from every result before it leaves your network. If your policy file allows it, a Tellagen admin can turn this off.

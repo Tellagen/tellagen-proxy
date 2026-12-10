@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-10
+
+### Added
+
+- A new read-only capability, `grafana.list_datasource_alert_rules`, lists the alerting rules that a Prometheus or Loki datasource keeps in its own ruler. `grafana.list_alert_rules` returns only the rules that Grafana manages, so a rule of the Prometheus ruler was not found before. The command names one datasource, and the proxy refuses a datasource that the policy does not allow before it calls Grafana. An optional `query` narrows the list to rules whose name holds that text. Each rule has its title, state, expression, `for`, labels and the datasource of the call. Such a rule has no uid in Grafana, so the proxy reads no further details. When the expression ends in a plain comparison with a number, such as `(...) > 0.01` or `(...) < 5`, the proxy splits it: `expr` is the left side and `threshold` is `gt` or `lt` with the number. Any other form, and a Loki rule that is not PromQL, keeps the whole expression and has no threshold. A ruler that fails gives a failed command, never an empty list. The call uses the same Grafana tool as `grafana.list_alert_rules` and needs the permission `alert.rules.external:read`, which the Viewer role has. It is on unless the `capabilities` list of the policy file leaves it out. A proxy that predates this change does not offer it.
+
 ## [1.3.0] - 2026-12-04
 
 ### Added
