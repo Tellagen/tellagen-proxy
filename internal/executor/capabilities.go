@@ -34,19 +34,20 @@ var capabilityVersions = func() map[string]int {
 // capabilityTools maps each capability to the one tool it runs, so a test can hold
 // the two lists together.
 var capabilityTools = map[string]*mcpgrafana.Tool{
-	protocol.CapabilityPrometheusQueryRange:      &tools.QueryPrometheus,
-	protocol.CapabilityPrometheusQueryInstant:    &tools.QueryPrometheus,
-	protocol.CapabilityPrometheusMeasureQuery:    &tools.QueryPrometheus,
-	protocol.CapabilityPrometheusListMetricNames: &tools.ListPrometheusMetricNames,
-	protocol.CapabilityPrometheusListLabelValues: &tools.ListPrometheusLabelValues,
-	protocol.CapabilityLokiQueryRange:            &tools.QueryLokiLogs,
-	protocol.CapabilityLokiQueryPatterns:         &tools.QueryLokiPatterns,
-	protocol.CapabilityLokiListLabelValues:       &tools.ListLokiLabelValues,
-	protocol.CapabilityGrafanaListDatasources:    &tools.ListDatasources,
-	protocol.CapabilityGrafanaSearchDashboards:   &tools.SearchDashboards,
-	protocol.CapabilityGrafanaGetPanelQueries:    &tools.GetDashboardPanelQueries,
-	protocol.CapabilityGrafanaListAlertRules:     &tools.AlertRulesRead,
-	protocol.CapabilityGrafanaAlertRuleVersions:  &tools.AlertRulesRead,
+	protocol.CapabilityPrometheusQueryRange:            &tools.QueryPrometheus,
+	protocol.CapabilityPrometheusQueryInstant:          &tools.QueryPrometheus,
+	protocol.CapabilityPrometheusMeasureQuery:          &tools.QueryPrometheus,
+	protocol.CapabilityPrometheusListMetricNames:       &tools.ListPrometheusMetricNames,
+	protocol.CapabilityPrometheusListLabelValues:       &tools.ListPrometheusLabelValues,
+	protocol.CapabilityLokiQueryRange:                  &tools.QueryLokiLogs,
+	protocol.CapabilityLokiQueryPatterns:               &tools.QueryLokiPatterns,
+	protocol.CapabilityLokiListLabelValues:             &tools.ListLokiLabelValues,
+	protocol.CapabilityGrafanaListDatasources:          &tools.ListDatasources,
+	protocol.CapabilityGrafanaSearchDashboards:         &tools.SearchDashboards,
+	protocol.CapabilityGrafanaGetPanelQueries:          &tools.GetDashboardPanelQueries,
+	protocol.CapabilityGrafanaListAlertRules:           &tools.AlertRulesRead,
+	protocol.CapabilityGrafanaListDatasourceAlertRules: &tools.AlertRulesRead,
+	protocol.CapabilityGrafanaAlertRuleVersions:        &tools.AlertRulesRead,
 }
 
 // toolCaller calls one tool and returns the JSON text of its answer.
@@ -145,6 +146,8 @@ func (e *Executor) prepare(view *policy.View, capability string, args protocol.A
 		return preparePanelQueries(base, tool, typed, limits, view)
 	case *protocol.GrafanaListAlertRulesArgs:
 		return prepareAlertRules(base, tool, typed, limits)
+	case *protocol.GrafanaListDatasourceAlertRulesArgs:
+		return prepareDatasourceAlertRules(base, tool, typed, limits)
 	case *protocol.GrafanaAlertRuleVersionsArgs:
 		return prepareAlertRuleVersions(base, tool, typed, limits)
 	}
@@ -591,6 +594,61 @@ func prepareAlertRules(p plan, tool *mcpgrafana.Tool, args *protocol.GrafanaList
 		reader := &detailReader{call: call, tool: tool, started: p.started, deadline: p.deadline}
 		skipped := reader.addDetails(kept)
 		return &protocol.ResultData{Kind: protocol.DataAlertRules, AlertRules: kept}, skipped, truncated, nil
+	}
+	return &p, nil
+}
+
+// prepareDatasourceAlertRules lists the alerting rules that a Prometheus or Loki datasource keeps
+// in its own ruler. The policy check refuses a datasource that is not allowed before any call.
+// Such a rule has no uid in Grafana, so no details are read. Its comparison is inside its
+// expression: a plain `> number` or `< number` at the top is split off as the threshold, and any
+// other form keeps the whole expression with no threshold.
+func prepareDatasourceAlertRules(p plan, tool *mcpgrafana.Tool, args *protocol.GrafanaListDatasourceAlertRulesArgs, limits protocol.Limits) (*plan, *guard.Rejection) {
+	if rejection := requireDatasource(args.DatasourceUID); rejection != nil {
+		return nil, rejection
+	}
+	if rejection := guard.CheckSearchText("query", args.Query); rejection != nil {
+		return nil, rejection
+	}
+	p.query = args.Query
+	toolArgs := map[string]any{
+		"operation":      "list",
+		"datasource_uid": args.DatasourceUID,
+		"rule_type":      "alerting",
+		"rule_limit":     min(limits.MaxItems+1, 200),
+	}
+	if args.Query != "" {
+		toolArgs["search_rule_name"] = args.Query
+	}
+	p.run = func(call toolCaller) (*protocol.ResultData, []string, bool, *callFailure) {
+		text, failure := call(tool, toolArgs)
+		if failure != nil {
+			return nil, nil, false, failure
+		}
+		var found []struct {
+			Title  string            `json:"title"`
+			State  string            `json:"state"`
+			Query  string            `json:"query"`
+			For    string            `json:"for"`
+			Labels map[string]string `json:"labels"`
+		}
+		if err := json.Unmarshal([]byte(text), &found); err != nil {
+			return nil, nil, false, decodeFailure(tool)
+		}
+		rules := make([]protocol.AlertRule, 0, len(found))
+		for _, one := range found {
+			rule := protocol.AlertRule{Title: one.Title, State: one.State, Expr: one.Query, For: shortDuration(one.For), Labels: one.Labels, DatasourceUID: args.DatasourceUID}
+			if query, greater, value, ok := guard.SplitComparison(one.Query); ok {
+				op := protocol.ThresholdLessThan
+				if greater {
+					op = protocol.ThresholdGreaterThan
+				}
+				rule.Expr, rule.Threshold = query, &protocol.AlertThreshold{Op: op, Value: value}
+			}
+			rules = append(rules, rule)
+		}
+		kept, truncated := reduce.Items(rules, limits)
+		return &protocol.ResultData{Kind: protocol.DataAlertRules, AlertRules: kept}, nil, truncated, nil
 	}
 	return &p, nil
 }

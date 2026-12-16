@@ -48,5 +48,15 @@ The policy file is YAML. The proxy does not start on an unknown key or a bad val
 | `redaction.allowOff` | `false` | | Lets a Tellagen admin turn redaction off for this proxy. |
 | `redaction.extraRules` | none | | More rules: `{kind: key, key: ...}` or `{kind: pattern, regex: ...}`. |
 
+The `capabilities` key takes the names of these calls:
+
+| Family | Calls |
+| --- | --- |
+| Prometheus | `prometheus.query_range`, `prometheus.query_instant`, `prometheus.measure_query`, `prometheus.list_metric_names`, `prometheus.list_label_values` |
+| Loki | `loki.query_range`, `loki.query_patterns`, `loki.list_label_values` |
+| Grafana | `grafana.list_datasources`, `grafana.search_dashboards`, `grafana.get_dashboard_panel_queries`, `grafana.list_alert_rules`, `grafana.list_datasource_alert_rules`, `grafana.alert_rule_versions` |
+
+`grafana.list_alert_rules` lists the rules that Grafana manages. `grafana.list_datasource_alert_rules` lists the rules that a Prometheus or Loki datasource keeps in its own ruler. That call needs the permission `alert.rules.external:read` on the datasource. The Viewer role has this permission unless your Grafana removed it.
+
 Tellagen can lower a limit and pick datasources and a number of log lines, but only inside what the file allows. If a request goes above the file, the proxy caps it and says so in its next hello. With Helm, put the same keys under `policy:` in your values.
 

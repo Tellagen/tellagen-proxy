@@ -2,6 +2,7 @@ package guard
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -98,6 +99,41 @@ func CheckPromSelector(selector string) *Rejection {
 		return refused("match must be a selector such as {job=\"api\"}")
 	}
 	return checkVectorSelector(vector.Name, vector.LabelMatchers)
+}
+
+// SplitComparison splits an alert rule expression such as `(errors / total) > 0.01` into the
+// query on the left and the number on the right. greater is true for `>` and false for `<`.
+// ok is false for every other form: another operator, the bool modifier, no plain number on the
+// right, a number on the left, or text that does not parse as PromQL.
+func SplitComparison(expr string) (query string, greater bool, value float64, ok bool) {
+	tree, rejection := parsePromQL(expr)
+	if rejection != nil {
+		return "", false, 0, false
+	}
+	for {
+		paren, isParen := tree.(*parser.ParenExpr)
+		if !isParen {
+			break
+		}
+		tree = paren.Expr
+	}
+	binary, isBinary := tree.(*parser.BinaryExpr)
+	if !isBinary || binary.ReturnBool || (binary.Op != parser.GTR && binary.Op != parser.LSS) {
+		return "", false, 0, false
+	}
+	number, isNumber := binary.RHS.(*parser.NumberLiteral)
+	if !isNumber || math.IsNaN(number.Val) || math.IsInf(number.Val, 0) {
+		return "", false, 0, false
+	}
+	if _, leftIsNumber := binary.LHS.(*parser.NumberLiteral); leftIsNumber {
+		return "", false, 0, false
+	}
+	// The left side keeps the text of the rule. The printed tree is the fallback.
+	query = binary.LHS.String()
+	if position := binary.LHS.PositionRange(); position.Start >= 0 && position.Start < position.End && int(position.End) <= len(expr) {
+		query = strings.TrimSpace(expr[position.Start:position.End])
+	}
+	return query, binary.Op == parser.GTR, number.Val, true
 }
 
 // parsePromQL fails closed: a parser panic is a refusal.

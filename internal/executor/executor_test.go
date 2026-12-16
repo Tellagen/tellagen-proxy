@@ -142,6 +142,11 @@ func capabilityCases() []capabilityCase {
 				t.Errorf("data = %+v", data)
 			}
 		}},
+		{protocol.CapabilityGrafanaListDatasourceAlertRules, protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "prom-prod"}, func(t *testing.T, data *protocol.ResultData) {
+			if data.Kind != protocol.DataAlertRules || len(data.AlertRules) != 2 || data.AlertRules[0].Title != "High5xxRate" {
+				t.Errorf("data = %+v", data)
+			}
+		}},
 		{protocol.CapabilityGrafanaAlertRuleVersions, protocol.GrafanaAlertRuleVersionsArgs{UID: "a1"}, func(t *testing.T, data *protocol.ResultData) {
 			if data.Kind != protocol.DataAlertRuleVersions || len(data.AlertRuleVersions) != 2 || data.AlertRuleVersions[0].Version != 3 {
 				t.Errorf("data = %+v", data)
@@ -340,6 +345,17 @@ func TestDatasourceOutsideTheListIsRejected(t *testing.T) {
 	assertRejected(t, result, protocol.CodePolicyDatasourceNotAllowed)
 }
 
+func TestDatasourceAlertRulesOfADatasourceOutsideThePolicyAreNotRead(t *testing.T) {
+	f := newFixture(t, allowAllPolicy, defaultUpdate())
+	for _, uid := range []string{"prom-secret", ""} {
+		args := protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: uid, Query: "5xx"}
+		assertRejected(t, f.executor.Execute(context.Background(), command(t, protocol.CapabilityGrafanaListDatasourceAlertRules, args)), protocol.CodePolicyDatasourceNotAllowed)
+	}
+	if f.stub.requestCount() != 0 {
+		t.Errorf("a refused command reached Grafana: %+v", f.stub.recorded())
+	}
+}
+
 func TestNothingIsAllowedBeforeTheFirstPolicyUpdate(t *testing.T) {
 	f := newFixture(t, "", protocol.PolicyUpdate{})
 	result := f.executor.Execute(context.Background(), command(t, protocol.CapabilityPrometheusQueryRange, promRange(`up`)))
@@ -455,6 +471,7 @@ func TestQueryGuardsStopACommandBeforeGrafana(t *testing.T) {
 		{"dashboard uid with a path", protocol.CapabilityGrafanaGetPanelQueries, protocol.GrafanaGetPanelQueriesArgs{DashboardUID: "../admin"}, protocol.CodeQueryGuardFailed, nil},
 		{"long search", protocol.CapabilityGrafanaSearchDashboards, protocol.GrafanaSearchDashboardsArgs{Query: strings.Repeat("a", 300)}, protocol.CodeQueryGuardFailed, nil},
 		{"long alert search", protocol.CapabilityGrafanaListAlertRules, protocol.GrafanaListAlertRulesArgs{Query: strings.Repeat("a", 300)}, protocol.CodeQueryGuardFailed, nil},
+		{"long datasource alert search", protocol.CapabilityGrafanaListDatasourceAlertRules, protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "prom-prod", Query: strings.Repeat("a", 300)}, protocol.CodeQueryGuardFailed, nil},
 		{"bad datasource type", protocol.CapabilityGrafanaListDatasources, protocol.GrafanaListDatasourcesArgs{Type: "a/b"}, protocol.CodeQueryGuardFailed, nil},
 	}
 	for _, tt := range tests {
@@ -970,6 +987,7 @@ func TestAnswerInAnotherShapeIsAnError(t *testing.T) {
 		{protocol.CapabilityGrafanaSearchDashboards, protocol.GrafanaSearchDashboardsArgs{}},
 		{protocol.CapabilityGrafanaGetPanelQueries, protocol.GrafanaGetPanelQueriesArgs{DashboardUID: "d"}},
 		{protocol.CapabilityGrafanaListAlertRules, protocol.GrafanaListAlertRulesArgs{}},
+		{protocol.CapabilityGrafanaListDatasourceAlertRules, protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "prom-prod"}},
 		{protocol.CapabilityGrafanaAlertRuleVersions, protocol.GrafanaAlertRuleVersionsArgs{UID: "a1"}},
 	}
 	for _, one := range args {

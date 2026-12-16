@@ -106,6 +106,11 @@ func (s *stubGrafana) serve(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"status":"success","data":{"groups":[{"name":"g","file":"f","folderUid":"f1","rules":[
 			{"uid":"a1","name":"Pool full","type":"alerting","state":"firing","health":"ok","duration":300,"labels":{"severity":"page","owner":"mari@example.ee"}},
 			{"uid":"a2","name":"Disk fill","type":"alerting","state":"normal","health":"ok"}]}]}}`)
+	case strings.HasPrefix(path, "/api/prometheus/prom-prod/api/v1/rules") || strings.HasPrefix(path, "/api/prometheus/loki-prod/api/v1/rules"):
+		// Rules that the datasource keeps in its own ruler: no uid, and the comparison inside the query.
+		fmt.Fprint(w, `{"status":"success","data":{"groups":[{"name":"api","file":"api.yml","rules":[
+			{"name":"High5xxRate","query":"(sum(rate(http_requests_total{code=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))) > 0.01","duration":300,"labels":{"severity":"page","owner":"mari@example.ee"},"state":"firing","health":"ok","type":"alerting"},
+			{"name":"PoolAtLimit","query":"hikaricp_connections_active >= 40","duration":0,"state":"inactive","health":"ok","type":"alerting"}]}]}}`)
 	case path == "/api/ruler/grafana/api/v1/rule/a1/versions":
 		// Oldest first on purpose: the proxy sorts them.
 		fmt.Fprint(w, `[
