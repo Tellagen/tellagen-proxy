@@ -23,16 +23,18 @@ const grafanaMCPVersion = "v2.2.0"
 // one by one, because a group function would register tools the proxy must not
 // have. There is no generic API or SQL tool, and no capability takes a URL.
 var allowedTools = map[string]*mcpgrafana.Tool{
-	tools.ListDatasources.Tool.Name:           &tools.ListDatasources,
-	tools.SearchDashboards.Tool.Name:          &tools.SearchDashboards,
-	tools.GetDashboardPanelQueries.Tool.Name:  &tools.GetDashboardPanelQueries,
-	tools.ListPrometheusMetricNames.Tool.Name: &tools.ListPrometheusMetricNames,
-	tools.ListPrometheusLabelValues.Tool.Name: &tools.ListPrometheusLabelValues,
-	tools.QueryPrometheus.Tool.Name:           &tools.QueryPrometheus,
-	tools.ListLokiLabelValues.Tool.Name:       &tools.ListLokiLabelValues,
-	tools.QueryLokiLogs.Tool.Name:             &tools.QueryLokiLogs,
-	tools.QueryLokiPatterns.Tool.Name:         &tools.QueryLokiPatterns,
-	tools.AlertRulesRead.Tool.Name:            &tools.AlertRulesRead,
+	tools.ListDatasources.Tool.Name:              &tools.ListDatasources,
+	tools.SearchDashboards.Tool.Name:             &tools.SearchDashboards,
+	tools.GetDashboardPanelQueries.Tool.Name:     &tools.GetDashboardPanelQueries,
+	tools.ListPrometheusMetricNames.Tool.Name:    &tools.ListPrometheusMetricNames,
+	tools.ListPrometheusLabelValues.Tool.Name:    &tools.ListPrometheusLabelValues,
+	tools.ListPrometheusLabelNames.Tool.Name:     &tools.ListPrometheusLabelNames,
+	tools.ListPrometheusMetricMetadata.Tool.Name: &tools.ListPrometheusMetricMetadata,
+	tools.QueryPrometheus.Tool.Name:              &tools.QueryPrometheus,
+	tools.ListLokiLabelValues.Tool.Name:          &tools.ListLokiLabelValues,
+	tools.QueryLokiLogs.Tool.Name:                &tools.QueryLokiLogs,
+	tools.QueryLokiPatterns.Tool.Name:            &tools.QueryLokiPatterns,
+	tools.AlertRulesRead.Tool.Name:               &tools.AlertRulesRead,
 }
 
 //go:embed tools.lock.json

@@ -1,0 +1,1 @@
+{"datasource_uid": "prom-prod", "metrics": ["http_requests_total", "hikaricp_connections_active"]}

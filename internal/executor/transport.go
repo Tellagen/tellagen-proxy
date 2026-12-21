@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 	"sync"
 )
 
@@ -14,6 +17,55 @@ const maxUpstreamBytes = 32 << 20
 
 // errUpstreamTooLarge is the read error of a response above maxUpstreamBytes.
 var errUpstreamTooLarge = errors.New("the Grafana response is too large")
+
+// maxLabelNamesFormBytes bounds the form of the one POST that is sent on as a GET.
+const maxLabelNamesFormBytes = 128 << 10
+
+// labelNamesPath is the label names endpoint of a Prometheus-compatible datasource, as Grafana
+// serves it: through the resources route, the proxy route by uid, or the proxy route by id of
+// an old Grafana.
+var labelNamesPath = regexp.MustCompile(`^(?:/.*)?/api/datasources/(?:uid/[^/]+/resources|proxy/uid/[^/]+|proxy/[0-9]+)/api/v1/labels$`)
+
+// labelNamesAsGet turns the form POST of the Prometheus client's label names call into the
+// GET that Prometheus answers as well. The client sends a POST first, and the proxy sends no
+// POST but the query. The body moves into the query string, as grafana-mcp does for a
+// datasource set to GET, so the request that leaves the proxy is a read. Any other POST is
+// left as it is, and is refused.
+func labelNamesAsGet(request *http.Request) (*http.Request, error) {
+	if request.Method != http.MethodPost || !labelNamesPath.MatchString(request.URL.Path) ||
+		!strings.HasPrefix(request.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
+		return request, nil
+	}
+	var form []byte
+	if request.Body != nil {
+		var err error
+		form, err = io.ReadAll(io.LimitReader(request.Body, maxLabelNamesFormBytes+1))
+		_ = request.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("read the label names request: %w", err)
+		}
+		if len(form) > maxLabelNamesFormBytes {
+			return nil, errors.New("the label names request is too large")
+		}
+	}
+	params, err := url.ParseQuery(string(form))
+	if err != nil {
+		return nil, fmt.Errorf("read the label names request: %w", err)
+	}
+	get := request.Clone(request.Context())
+	get.Method = http.MethodGet
+	get.Body, get.GetBody, get.ContentLength = http.NoBody, nil, 0
+	get.Header.Del("Content-Type")
+	get.Header.Del("Content-Length")
+	query := get.URL.Query()
+	for name, values := range params {
+		for _, value := range values {
+			query.Add(name, value)
+		}
+	}
+	get.URL.RawQuery = query.Encode()
+	return get, nil
+}
 
 // readOnlyTransport is a read-only layer below grafana-mcp. It pins the Grafana
 // host and allows only GET, plus POST on the query path. One instance serves all
@@ -37,6 +89,11 @@ func (t *readOnlyTransport) RoundTrip(request *http.Request) (*http.Response, er
 	if request.URL.Scheme != t.scheme || request.URL.Host != t.host {
 		t.remember(func() { t.refused = true })
 		return nil, fmt.Errorf("the proxy talks only to its own Grafana, not to %s", request.URL.Host)
+	}
+	request, err := labelNamesAsGet(request)
+	if err != nil {
+		t.remember(func() { t.refused = true })
+		return nil, err
 	}
 	allowed := request.Method == http.MethodGet || (request.Method == http.MethodPost && request.URL.Path == t.queryPath)
 	if !allowed {

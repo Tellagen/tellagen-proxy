@@ -37,7 +37,7 @@ The policy file is YAML. The proxy does not start on an unknown key or a bad val
 | `query.maxListPerRun` | `60` | `60` | List and search calls in one run. |
 | `query.maxConcurrent` | `2` | `2` | Queries at the same time. |
 | `query.maxResultBytes` | `65536` | `65536` | The size of one result. |
-| `query.maxItems` | `200` | `200` (`100` for Grafana lookups, `50` for dashboard search) | Items in a list result. |
+| `query.maxItems` | `200` | `200` (`100` for Grafana lookups, `50` for dashboard search, `40` for metric metadata, `1000` for a count of label values) | Items in a list result, or the values that a count reads. |
 | `metrics.maxRange` | `24h` | `7d` | The time range of a Prometheus query. |
 | `metrics.maxPoints`, `metrics.maxSeries` | `500`, `20` | `500`, `50` | Points and series of a Prometheus query. |
 | `logs.maxRange` | `6h` | `24h` | The time range of a Loki query. |
@@ -52,11 +52,13 @@ The `capabilities` key takes the names of these calls:
 
 | Family | Calls |
 | --- | --- |
-| Prometheus | `prometheus.query_range`, `prometheus.query_instant`, `prometheus.measure_query`, `prometheus.list_metric_names`, `prometheus.list_label_values` |
+| Prometheus | `prometheus.query_range`, `prometheus.query_instant`, `prometheus.measure_query`, `prometheus.list_metric_names`, `prometheus.list_label_names`, `prometheus.list_label_values`, `prometheus.count_label_values`, `prometheus.metric_metadata` |
 | Loki | `loki.query_range`, `loki.query_patterns`, `loki.list_label_values` |
 | Grafana | `grafana.list_datasources`, `grafana.search_dashboards`, `grafana.get_dashboard_panel_queries`, `grafana.list_alert_rules`, `grafana.list_datasource_alert_rules`, `grafana.alert_rule_versions` |
 
 `grafana.list_alert_rules` lists the rules that Grafana manages. `grafana.list_datasource_alert_rules` lists the rules that a Prometheus or Loki datasource keeps in its own ruler. That call needs the permission `alert.rules.external:read` on the datasource. The Viewer role has this permission unless your Grafana removed it.
+
+`prometheus.list_label_names`, `prometheus.metric_metadata` and `prometheus.count_label_values` show which labels and metadata your metrics have. Each call must name its metrics, 40 at most. The two label calls look back one hour. `prometheus.count_label_values` returns the number of values of one label. It returns the values themselves only for `service`, `service_name`, `app`, `application`, `workload`, `destination_workload` and `destination_service_name`, and only when the label has fewer values than `query.maxItems`. For any other label, this call returns only the number. `prometheus.list_label_values` is a separate call, and it returns the values of any label. To turn these calls off, list the calls you want under `capabilities` and leave these out.
 
 Tellagen can lower a limit and pick datasources and a number of log lines, but only inside what the file allows. If a request goes above the file, the proxy caps it and says so in its next hello. With Helm, put the same keys under `policy:` in your values.
 

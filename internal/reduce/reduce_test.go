@@ -248,6 +248,12 @@ func TestFit(t *testing.T) {
 		"alert rule versions": func(n int) *protocol.ResultData {
 			return &protocol.ResultData{AlertRuleVersions: make([]protocol.AlertRuleVersion, n)}
 		},
+		"metric metadata": func(n int) *protocol.ResultData {
+			return &protocol.ResultData{MetricMetadata: make([]protocol.MetricMetadata, n)}
+		},
+		"label values of a count": func(n int) *protocol.ResultData {
+			return &protocol.ResultData{LabelValueCount: &protocol.LabelValueCount{Label: "service", Count: n, Values: make([]string, n)}}
+		},
 	}
 	for name, build := range builders {
 		t.Run(name, func(t *testing.T) {

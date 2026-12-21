@@ -469,6 +469,18 @@ func (r *Redactor) Data(data *protocol.ResultData) Counts {
 			threshold.Op = stripNUL(threshold.Op)
 		}
 	}
+	for i := range data.MetricMetadata {
+		data.MetricMetadata[i].Metric = stripNUL(data.MetricMetadata[i].Metric)
+		data.MetricMetadata[i].Type = stripNUL(data.MetricMetadata[i].Type)
+		data.MetricMetadata[i].Unit = stripNUL(data.MetricMetadata[i].Unit)
+		data.MetricMetadata[i].Help = r.Text(data.MetricMetadata[i].Help, counts)
+	}
+	if count := data.LabelValueCount; count != nil {
+		count.Label = stripNUL(count.Label)
+		for i := range count.Values {
+			count.Values[i] = r.Text(count.Values[i], counts)
+		}
+	}
 	return counts
 }
 

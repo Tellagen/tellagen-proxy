@@ -85,6 +85,21 @@ func capabilityCases() []capabilityCase {
 				t.Errorf("data = %+v", data)
 			}
 		}},
+		{protocol.CapabilityPrometheusListLabelNames, protocol.PrometheusListLabelNamesArgs{DatasourceUID: "prom-prod", Match: []string{"http_requests_total"}}, func(t *testing.T, data *protocol.ResultData) {
+			if data.Kind != protocol.DataNames || len(data.Names) != 4 || data.Names[0] != "__name__" {
+				t.Errorf("data = %+v", data)
+			}
+		}},
+		{protocol.CapabilityPrometheusMetricMetadata, protocol.PrometheusMetricMetadataArgs{DatasourceUID: "prom-prod", Metrics: []string{"http_requests_total"}}, func(t *testing.T, data *protocol.ResultData) {
+			if data.Kind != protocol.DataMetricMetadata || len(data.MetricMetadata) != 1 || data.MetricMetadata[0].Type != "counter" {
+				t.Errorf("data = %+v", data)
+			}
+		}},
+		{protocol.CapabilityPrometheusCountLabelValues, protocol.PrometheusCountLabelValuesArgs{DatasourceUID: "prom-prod", Label: "service", Match: []string{"http_requests_total"}}, func(t *testing.T, data *protocol.ResultData) {
+			if data.Kind != protocol.DataLabelValueCount || data.LabelValueCount == nil || data.LabelValueCount.Count != 3 || data.LabelValueCount.HighCardinality {
+				t.Errorf("data = %+v", data)
+			}
+		}},
 		{protocol.CapabilityLokiQueryRange, lokiRange(`{job="api"} |= "error"`), func(t *testing.T, data *protocol.ResultData) {
 			if data.Kind != protocol.DataLogs || data.LinesTotal != 42 || len(data.Lines) != 1 || data.Lines[0].Text != "pool exhausted" {
 				t.Errorf("data = %+v", data)
@@ -989,6 +1004,9 @@ func TestAnswerInAnotherShapeIsAnError(t *testing.T) {
 		{protocol.CapabilityGrafanaListAlertRules, protocol.GrafanaListAlertRulesArgs{}},
 		{protocol.CapabilityGrafanaListDatasourceAlertRules, protocol.GrafanaListDatasourceAlertRulesArgs{DatasourceUID: "prom-prod"}},
 		{protocol.CapabilityGrafanaAlertRuleVersions, protocol.GrafanaAlertRuleVersionsArgs{UID: "a1"}},
+		{protocol.CapabilityPrometheusListLabelNames, protocol.PrometheusListLabelNamesArgs{DatasourceUID: "prom-prod", Match: []string{"up"}}},
+		{protocol.CapabilityPrometheusMetricMetadata, protocol.PrometheusMetricMetadataArgs{DatasourceUID: "prom-prod", Metrics: []string{"up"}}},
+		{protocol.CapabilityPrometheusCountLabelValues, protocol.PrometheusCountLabelValuesArgs{DatasourceUID: "prom-prod", Label: "service", Match: []string{"up"}}},
 	}
 	for _, one := range args {
 		encoded, _ := json.Marshal(one.args)

@@ -81,6 +81,10 @@ const (
 	DataAlertRules   = "alert_rules"
 	// DataAlertRuleVersions holds the version history of one alert rule.
 	DataAlertRuleVersions = "alert_rule_versions"
+	// DataMetricMetadata holds the type, unit and help of metrics.
+	DataMetricMetadata = "metric_metadata"
+	// DataLabelValueCount holds the count of the values of one label.
+	DataLabelValueCount = "label_value_count"
 )
 
 // ResultData is the reduced and redacted result of one command. Kind says which
@@ -101,6 +105,8 @@ type ResultData struct {
 	AlertRules            []AlertRule  `json:"alert_rules,omitempty"`
 	// AlertRuleVersions is newest first.
 	AlertRuleVersions []AlertRuleVersion `json:"alert_rule_versions,omitempty"`
+	MetricMetadata    []MetricMetadata   `json:"metric_metadata,omitempty"`
+	LabelValueCount   *LabelValueCount   `json:"label_value_count,omitempty"`
 }
 
 // Series is one reduced line of a matrix. A nil value is a gap.

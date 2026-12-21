@@ -1,0 +1,6 @@
+{
+  "attempt_token": "at_m2", "status": "ok", "duration_ms": 70,
+  "data": {"kind": "label_value_count",
+           "label_value_count": {"label": "service", "count": 3, "values": ["checkout-api", "payments", "search"]}},
+  "truncated": false, "bytes": 120, "redactions": 0
+}

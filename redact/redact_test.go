@@ -321,6 +321,8 @@ func TestNULBytesLeaveEveryFieldOnBothRedactors(t *testing.T) {
 				AlertRules: []protocol.AlertRule{{UID: nul, Title: nul, State: nul, Expr: nul, For: nul,
 					Labels: map[string]string{"k": nul}, Threshold: &protocol.AlertThreshold{Op: nul}}},
 				AlertRuleVersions: []protocol.AlertRuleVersion{{Expr: nul, Threshold: &protocol.AlertThreshold{Op: nul}}},
+				MetricMetadata:    []protocol.MetricMetadata{{Metric: nul, Type: nul, Unit: nul, Help: nul}},
+				LabelValueCount:   &protocol.LabelValueCount{Label: nul, Values: []string{nul}},
 			},
 		}
 	}
@@ -481,6 +483,8 @@ func fullResult() *protocol.CommandResult {
 			AlertRules: []protocol.AlertRule{{UID: "a1", Title: corpusEmail, Expr: `up{instance="` + corpusIPv4 + `"}`,
 				Labels: map[string]string{"owner": corpusEmail, "service": "checkout"}}},
 			AlertRuleVersions: []protocol.AlertRuleVersion{{Version: 2, Expr: `up{instance="` + corpusIPv4 + `"}`}},
+			MetricMetadata:    []protocol.MetricMetadata{{Metric: "http_requests_total", Type: "counter", Help: "Requests for " + corpusEmail}},
+			LabelValueCount:   &protocol.LabelValueCount{Label: "service", Count: 2, Values: []string{corpusEmail, "checkout"}},
 		},
 	}
 }

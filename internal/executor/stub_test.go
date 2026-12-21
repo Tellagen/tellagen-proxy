@@ -41,6 +41,8 @@ type stubRequest struct {
 	AccessSecret string
 	// Headers are all headers of the request.
 	Headers http.Header
+	// Query is the query string of the request, such as match[] and limit of a label read.
+	Query string
 }
 
 func newStubGrafana(t *testing.T) *stubGrafana {
@@ -56,7 +58,7 @@ func (s *stubGrafana) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.requests = append(s.requests, stubRequest{
 		Method: r.Method, Path: r.URL.Path, Body: string(body), Token: strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "),
-		AccessID: r.Header.Get("CF-Access-Client-Id"), AccessSecret: r.Header.Get("CF-Access-Client-Secret"), Headers: r.Header.Clone(),
+		AccessID: r.Header.Get("CF-Access-Client-Id"), AccessSecret: r.Header.Get("CF-Access-Client-Secret"), Headers: r.Header.Clone(), Query: r.URL.RawQuery,
 	})
 	hold, override := s.hold, s.override
 	s.mu.Unlock()
@@ -74,6 +76,16 @@ func (s *stubGrafana) serve(w http.ResponseWriter, r *http.Request) {
 			{"id":1,"uid":"prom-prod","name":"Prometheus prod","type":"prometheus","isDefault":true},
 			{"id":2,"uid":"loki-prod","name":"Loki prod","type":"loki"},
 			{"id":3,"uid":"prom-secret","name":"Prometheus secret","type":"prometheus"}]`)
+	case strings.HasSuffix(path, "/api/v1/labels"):
+		fmt.Fprint(w, `{"status":"success","data":["__name__","service","pod","owner_mari@example.ee"]}`)
+	case strings.HasSuffix(path, "/api/v1/metadata"):
+		// One entry for the metric that was asked for, as Prometheus answers with the metric filter.
+		switch metric := r.URL.Query().Get("metric"); metric {
+		case "no_metadata_total":
+			fmt.Fprint(w, `{"status":"success","data":{}}`)
+		default:
+			fmt.Fprintf(w, `{"status":"success","data":{%q:[{"type":"counter","help":"Requests, as seen by mari@example.ee","unit":""},{"type":"gauge","help":"second target","unit":""}]}}`, metric)
+		}
 	case strings.Contains(path, "/api/v1/label/") || strings.Contains(path, "/loki/api/v1/label/"):
 		fmt.Fprint(w, `{"status":"success","data":["checkout","mari@example.ee","payments"]}`)
 	case strings.HasPrefix(path, "/api/datasources/uid/prom"):
