@@ -39,6 +39,9 @@ var capabilityTools = map[string]*mcpgrafana.Tool{
 	protocol.CapabilityPrometheusMeasureQuery:          &tools.QueryPrometheus,
 	protocol.CapabilityPrometheusListMetricNames:       &tools.ListPrometheusMetricNames,
 	protocol.CapabilityPrometheusListLabelValues:       &tools.ListPrometheusLabelValues,
+	protocol.CapabilityPrometheusListLabelNames:        &tools.ListPrometheusLabelNames,
+	protocol.CapabilityPrometheusMetricMetadata:        &tools.ListPrometheusMetricMetadata,
+	protocol.CapabilityPrometheusCountLabelValues:      &tools.ListPrometheusLabelValues,
 	protocol.CapabilityLokiQueryRange:                  &tools.QueryLokiLogs,
 	protocol.CapabilityLokiQueryPatterns:               &tools.QueryLokiPatterns,
 	protocol.CapabilityLokiListLabelValues:             &tools.ListLokiLabelValues,
@@ -132,6 +135,12 @@ func (e *Executor) prepare(view *policy.View, capability string, args protocol.A
 		return prepareMetricNames(base, tool, typed, limits)
 	case *protocol.PrometheusListLabelValuesArgs:
 		return preparePrometheusLabelValues(base, tool, typed, limits)
+	case *protocol.PrometheusListLabelNamesArgs:
+		return prepareProbeLabelNames(base, tool, typed, limits)
+	case *protocol.PrometheusMetricMetadataArgs:
+		return prepareProbeMetricMetadata(base, tool, typed, limits)
+	case *protocol.PrometheusCountLabelValuesArgs:
+		return prepareProbeCountLabelValues(base, tool, typed, limits)
 	case *protocol.LokiQueryRangeArgs:
 		return prepareLokiRange(base, tool, typed, limits, view.LogLines())
 	case *protocol.LokiQueryPatternsArgs:

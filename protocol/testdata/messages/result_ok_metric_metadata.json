@@ -1,0 +1,8 @@
+{
+  "attempt_token": "at_m1", "status": "ok", "duration_ms": 90,
+  "data": {"kind": "metric_metadata",
+           "metric_metadata": [
+             {"metric": "http_requests_total", "type": "counter", "help": "Requests served, by status code."},
+             {"metric": "process_cpu_seconds_total", "type": "counter", "unit": "seconds", "help": "CPU time of the process."}]},
+  "truncated": false, "bytes": 260, "redactions": 0
+}

@@ -346,6 +346,12 @@ func dropItems(data *protocol.ResultData, size, maxBytes int) bool {
 		data.AlertRules = data.AlertRules[:len(data.AlertRules)-count(len(data.AlertRules))]
 	case len(data.AlertRuleVersions) > 0:
 		data.AlertRuleVersions = data.AlertRuleVersions[:len(data.AlertRuleVersions)-count(len(data.AlertRuleVersions))]
+	case len(data.MetricMetadata) > 0:
+		data.MetricMetadata = data.MetricMetadata[:len(data.MetricMetadata)-count(len(data.MetricMetadata))]
+	case data.LabelValueCount != nil && len(data.LabelValueCount.Values) > 0:
+		// The count stays. Only the values of a service label can be here, and they are cut.
+		values := data.LabelValueCount.Values
+		data.LabelValueCount.Values = values[:len(values)-count(len(values))]
 	default:
 		return false
 	}

@@ -4,6 +4,10 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- Three new read-only capabilities show which labels and metadata a Prometheus metric has. `prometheus.list_label_names` lists the label names of the matched series. `prometheus.metric_metadata` reads the type, unit and help of named metrics. `prometheus.count_label_values` counts the values of one label. Each call must name its metrics, 40 at most, and the proxy refuses a call that does not before it calls Grafana. The two label calls look back one hour. A count returns the values themselves only for labels that name a service (`service`, `service_name`, `app`, `application`, `workload`, `destination_workload`, `destination_service_name`), and only when the label has fewer values than the item limit. For any other label the answer is the number alone, because a value can hold a customer name. The item limit is `query.maxItems` of the policy file. Its default is `200`, and a count accepts up to `1000`. Help texts and returned values are redacted like any other result. The capabilities use two more Grafana tools, which only read, and need no new permission. They are on unless the `capabilities` list of the policy file leaves them out. A proxy that predates this change does not offer them.
+
 ## [1.4.0] - 2026-12-16
 
 ### Added

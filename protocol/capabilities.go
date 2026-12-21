@@ -124,6 +124,19 @@ var capabilityCatalog = []catalogEntry{
 		func() Args { return &PrometheusListLabelValuesArgs{} },
 	},
 	{
+		Capability{CapabilityPrometheusListLabelNames, 1, Limits{MaxItems: ProbeMaxLabelNames, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
+		func() Args { return &PrometheusListLabelNamesArgs{} },
+	},
+	{
+		Capability{CapabilityPrometheusMetricMetadata, 1, Limits{MaxItems: ProbeMaxMetrics, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
+		func() Args { return &PrometheusMetricMetadataArgs{} },
+	},
+	{
+		// MaxItems is the limit of a count: a label with that many values is high-cardinality.
+		Capability{CapabilityPrometheusCountLabelValues, 1, Limits{MaxItems: ProbeMaxLabelValues, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
+		func() Args { return &PrometheusCountLabelValuesArgs{} },
+	},
+	{
 		Capability{CapabilityLokiQueryRange, 1, Limits{MaxRangeS: day, MaxPoints: 500, MaxSeries: 50, MaxLines: 50, MaxLineChars: 500, TimeoutMS: queryTimeoutMS, MaxResultBytes: resultBytesLimit}},
 		func() Args { return &LokiQueryRangeArgs{} },
 	},
@@ -190,7 +203,8 @@ func IsDiscoveryCapability(name string) bool {
 		CapabilityLokiListLabelValues, CapabilityGrafanaListDatasources,
 		CapabilityGrafanaSearchDashboards, CapabilityGrafanaGetPanelQueries,
 		CapabilityGrafanaListAlertRules, CapabilityGrafanaAlertRuleVersions,
-		CapabilityGrafanaListDatasourceAlertRules:
+		CapabilityGrafanaListDatasourceAlertRules,
+		CapabilityPrometheusListLabelNames, CapabilityPrometheusMetricMetadata, CapabilityPrometheusCountLabelValues:
 		return true
 	}
 	return false

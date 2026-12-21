@@ -1,0 +1,6 @@
+{
+  "attempt_token": "at_m3", "status": "ok", "duration_ms": 80,
+  "data": {"kind": "label_value_count",
+           "label_value_count": {"label": "customer_id", "count": 1000, "high_cardinality": true}},
+  "truncated": true, "bytes": 90, "redactions": 0
+}

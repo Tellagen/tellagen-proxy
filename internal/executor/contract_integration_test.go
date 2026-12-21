@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,6 +251,22 @@ func TestContractWithRealGrafana(t *testing.T) {
 	mustBeOK("list_label_values", values)
 	if len(values.Data.Names) != 1 || values.Data.Names[0] != "prometheus" {
 		t.Errorf("values = %+v", values.Data.Names)
+	}
+
+	labelNames := run(protocol.CapabilityPrometheusListLabelNames, protocol.PrometheusListLabelNamesArgs{DatasourceUID: "prom-prod", Match: []string{"up"}})
+	mustBeOK("list_label_names", labelNames)
+	if !slices.Contains(labelNames.Data.Names, "job") || !slices.Contains(labelNames.Data.Names, "instance") {
+		t.Errorf("label names = %+v", labelNames.Data.Names)
+	}
+	metadata := run(protocol.CapabilityPrometheusMetricMetadata, protocol.PrometheusMetricMetadataArgs{DatasourceUID: "prom-prod", Metrics: []string{"prometheus_http_requests_total"}})
+	mustBeOK("metric_metadata", metadata)
+	if len(metadata.Data.MetricMetadata) != 1 || metadata.Data.MetricMetadata[0].Type != "counter" || metadata.Data.MetricMetadata[0].Help == "" {
+		t.Errorf("metadata = %+v", metadata.Data.MetricMetadata)
+	}
+	count := run(protocol.CapabilityPrometheusCountLabelValues, protocol.PrometheusCountLabelValuesArgs{DatasourceUID: "prom-prod", Label: "job", Match: []string{`up{job="prometheus"}`}})
+	mustBeOK("count_label_values", count)
+	if got := count.Data.LabelValueCount; got == nil || got.Count != 1 || len(got.Values) != 0 {
+		t.Errorf("count = %+v, want one value counted and none returned", got)
 	}
 
 	retry("Loki lines", func() bool {

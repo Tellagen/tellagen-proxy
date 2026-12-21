@@ -12,7 +12,7 @@ The trust model has three parts:
 - **The proxy trusts Grafana only as a data source.** Grafana's answers are reduced and redacted before they leave the network.
 - **The proxy trusts Tellagen to authenticate.** Every request carries a token. Tellagen never connects to the proxy: there is no inbound path.
 
-The proxy contains no AI, no model client and no MCP server. It links the tool code of [grafana-mcp](https://github.com/grafana/mcp-grafana) as a library and calls ten tool handlers directly, in process.
+The proxy contains no AI, no model client and no MCP server. It links the tool code of [grafana-mcp](https://github.com/grafana/mcp-grafana) as a library and calls twelve tool handlers directly, in process.
 
 ## Data flow
 
@@ -47,16 +47,17 @@ command --> policy --> guard --> read-only call --> reduce --> redact --> cut an
 | --- | --- | --- |
 | Policy | Refuses a capability that the policy file does not offer, a version it does not have, a datasource that is not allowed, and a run that used up its query count. Limits are the smallest of the binary, the policy file, Tellagen's narrowing and the command. | `internal/policy` |
 | Guard | Parses the PromQL or LogQL expression and checks it by its syntax tree. It refuses a query it cannot read, a range or point count above the limit, and a LogQL stage that could rewrite or leak text. | `internal/guard` |
-| Read-only call | Runs one grafana-mcp handler. The HTTP layer below it pins the Grafana host, allows `GET`, allows `POST` only on `/api/ds/query`, and follows no redirects. A response over 32 MiB fails. | `internal/executor/transport.go` |
+| Read-only call | Runs one grafana-mcp handler. The HTTP layer below it pins the Grafana host, allows `GET`, allows `POST` only on `/api/ds/query`, and follows no redirects. The Prometheus client sends its label names read as a form `POST`, and this layer sends that one call on as a `GET`. A response over 32 MiB fails. | `internal/executor/transport.go` |
 | Reduce | Turns Grafana's answer into named fields, at most the allowed series and points, with statistics over each whole series. | `internal/reduce` |
 | Redact | Removes emails, IP addresses, tokens, keys and card numbers, secret-looking fields, and the matches of the policy's extra rules. It runs before any cut, so a secret is never cut in half before it is seen. | `redact` |
 | Cut and fit | Cuts long lines and labels, and drops items until the result fits the byte limit. The result says it was truncated. | `internal/reduce` |
 
-Three details matter for an audit:
+Four details matter for an audit:
 
 - **Deny by default for data.** Until Tellagen sends a policy update, no datasource is allowed, log lines are off, and redaction is on (`policy.NewEngine`). The policy file can limit the datasources further, but it can never allow what Tellagen has not chosen.
-- **A fixed set of tools.** `allowedTools` in `internal/executor/tools.go` names ten grafana-mcp tools one by one. There is no generic API tool, no SQL tool and no capability that takes a URL. `tools.lock.json` pins the input schema of each tool and the version of grafana-mcp. The proxy refuses to start if any tool changed or is not marked read-only.
+- **A fixed set of tools.** `allowedTools` in `internal/executor/tools.go` names twelve grafana-mcp tools one by one. There is no generic API tool, no SQL tool and no capability that takes a URL. `tools.lock.json` pins the input schema of each tool and the version of grafana-mcp. The proxy refuses to start if any tool changed or is not marked read-only.
 - **A service name is data, never query text.** `prometheus.measure_query` runs a query text that an admin approved in Tellagen, with one placeholder, `{{service}}`. The proxy parses the text, accepts the placeholder only as the whole value of an `=` matcher, sets the service as an escaped label value, and sends the printed query through the same guard and limits as any other Prometheus query. A name that holds a quote or a PromQL fragment stays one value (`internal/executor/measure.go`).
+- **The reads that explore metrics are scoped, and a count holds back values.** `prometheus.list_label_names`, `prometheus.metric_metadata` and `prometheus.count_label_values` show how metrics are labeled. Each one must name its metrics, 40 at most, and the guard refuses a call that does not before any call to Grafana (`internal/guard/labels.go`). A label value can hold a customer name, so a count returns the number of values. It returns the values themselves only for a short list of labels that name a service (`serviceLabelCandidates` in `protocol/probe.go`), and only below the item limit. This rule is for the count alone: `prometheus.list_label_values` and query results return the values of any label, after redaction.
 
 The audit line of a command (`internal/agent/audit.go`) holds the query, the datasource, the outcome and the redaction counts. It holds no token and no result data.
 
